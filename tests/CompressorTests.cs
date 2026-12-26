@@ -93,6 +93,41 @@ public class CompressorTests : IDisposable
         Assert.Null(result!.Ppi);
     }
 
+    [Theory]
+    [InlineData(50)]
+    [InlineData(75)]
+    [InlineData(100)]
+    [InlineData(150)]
+    public async Task QuitarElColorNoEngordaElPdf(int ppi)
+    {
+        using var compressor = new Compressor(Gs);
+        var color = await compressor.Manual(Scan, ppi, false);
+        var gray = await compressor.Manual(Scan, ppi, true);
+        Assert.True(gray.Size < color.Size, $"gris {gray.Size} >= color {color.Size}");
+    }
+
+    [Fact]
+    public async Task ElGrisSalvaLoQueEnColorNoEntraNiA50Ppi()
+    {
+        using var compressor = new Compressor(Gs);
+        var color = await compressor.Manual(Scan, Compressor.MinPpi, false);
+        var gray = await compressor.Manual(Scan, Compressor.MinPpi, true);
+        // A mitad de camino entre los dos: justo por debajo del color, la fecha que guarda el PDF podría cambiar el resultado.
+        var result = await compressor.ToTarget(Scan, (color.Size + gray.Size) / 2);
+        Assert.True(result!.Gray);
+    }
+
+    // El filtro vale para toda imagen gris, no solo para las que convierte la app: acá nadie pide quitar el color.
+    [Fact]
+    public async Task UnEscaneoGrisPesaMenosQueElMismoEnColor()
+    {
+        using var compressor = new Compressor(Gs);
+        var scannedGray = await compressor.Manual(Scan, 150, true);
+        var color = await compressor.Manual(Scan, 75, false);
+        var gray = await compressor.Manual(scannedGray.Path, 75, false);
+        Assert.True(gray.Size < color.Size, $"gris {gray.Size} >= color {color.Size}");
+    }
+
     [Fact]
     public async Task AvisaSiElPdfTieneContrasena()
     {

@@ -149,7 +149,13 @@ sealed class Compressor(string gs, IProgress<(string Text, int Percent)>? progre
         // Umbral 1.0: si no, Ghostscript solo reduce las imágenes que superan 1,5 veces el PPI pedido.
         string[] resolution = ppi is int res
             ? ["-dDownsampleColorImages=true", $"-dColorImageResolution={res}", "-dColorImageDownsampleThreshold=1.0",
-               "-dDownsampleGrayImages=true", $"-dGrayImageResolution={res}", "-dGrayImageDownsampleThreshold=1.0"]
+               "-dDownsampleGrayImages=true", $"-dGrayImageResolution={res}", "-dGrayImageDownsampleThreshold=1.0",
+               // ponytail-keep: Ghostscript reduce el color con /Bicubic, que promedia todos los píxeles, pero el gris con
+               // /Subsample, que toma muestras sueltas. Ese ruido hace que el gris pese más que el color (17 % en
+               // escaneo-200ppi.pdf a 50 PPI), que los números se confundan y que desaparezcan líneas finas de las tablas,
+               // también en lo que ya venía escaneado en gris. /Average no alcanza: si la reducción no es exacta (de 200
+               // a 75 PPI), la imagen sale byte por byte igual que con /Subsample.
+               "-dGrayImageDownsampleType=/Bicubic"]
             : ["-dDownsampleColorImages=false", "-dDownsampleGrayImages=false"];
         string[] color = gray ? ["-sColorConversionStrategy=Gray", "-sProcessColorModel=DeviceGray", "-dOverrideICC"] : [];
         // Para Ghostscript un % en el nombre de salida es una plantilla de número de página.
