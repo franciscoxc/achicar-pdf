@@ -21,8 +21,8 @@
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
-    <!-- La prensa del ícono, grande en el recuadro. -->
-    <Resource Include="app.png" />
+    <!-- La prensa del ícono en piezas, para que en el recuadro apriete de verdad. -->
+    <Resource Include="prensa/*.png" />
   </ItemGroup>
   <ItemGroup>
     <!-- WPF saca estos dos de los using implícitos (Path choca con System.Windows.Shapes.Path) y el motor

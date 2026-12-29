@@ -88,8 +88,8 @@ public partial class Ventana : Window
         };
         ContentRendered += async (_, _) =>
         {
-            // La prensa se luce una vez al abrir: aprieta y suelta.
-            Resorte.Animar((icono, "ancho"), 1, v => iconoEscala.ScaleX = v, desde: 0.7, rigidez: 300, rebote: 0.35);
+            // La prensa se luce una vez al abrir: la ventana llega con la platina a fondo, y acá suelta.
+            Prensa(0, desde: 1, rebote: 0.35);
             AddToSendTo();
             actualizar.ToolTip = $"Versión {Actualizador.Actual} · buscar actualización";
             _ = BuscarActualizacion(manual: false);
@@ -188,9 +188,13 @@ public partial class Ventana : Window
         {
             salida = done[^1].hecho.Output;
             Listo();
-            Volar();
-            // La prensa termina de apretar y suelta con un rebote: lo achicó.
-            Resorte.Animar((icono, "ancho"), 1, v => iconoEscala.ScaleX = v, velocidad: -4, rigidez: 300, rebote: 0.4);
+            // Un último apretón, a fondo. Ahí la prensa suelta con un rebote, el fajo queda finito y el PDF sale.
+            Prensa(1, rigidez: 1600, alLlegar: () =>
+            {
+                fajo = FajoFino;
+                Prensa(0, rebote: 0.4);
+                Volar();
+            });
         }
         else
         {
@@ -323,6 +327,7 @@ public partial class Ventana : Window
             Poner(bajada, "o haz clic para buscar");
         }
         Zona(null);
+        if (IsLoaded) Prensa(0, rebote: 0.4); // antes de mostrarse, no: la primera vez suelta en ContentRendered
     }
 
     void Trabajo(bool cancelable)
@@ -364,8 +369,22 @@ public partial class Ventana : Window
     void Progreso(int p)
     {
         Resorte.Animar((progreso, "valor"), p, v => progreso.Value = v, rigidez: 120);
-        Resorte.Animar((icono, "ancho"), 1 - 0.18 * p / 100, v => iconoEscala.ScaleX = v, rigidez: 200);
+        Prensa(p / 100.0, rigidez: 200);
     }
+
+    // Lo que queda del alto del fajo con la platina a fondo, que baja 6,5. Más no puede: el volante se mete
+    // en el collar.
+    const double FajoFino = 0.315;
+    double fajo = 1; // el alto del fajo suelto: 1 entero, FajoFino ya achicado
+
+    // avance: 0 con la platina arriba, 1 a fondo. El fajo pierde lo mismo que baja la platina, así nunca queda
+    // un hueco entre los dos. Ya achicado se queda finito aunque la prensa se abra.
+    void Prensa(double avance, double? desde = null, double velocidad = 0, double rigidez = 300, double rebote = 0, Action? alLlegar = null) =>
+        Resorte.Animar((icono, "platina"), avance, v =>
+        {
+            platinaBaja.Y = 6.5 * v;
+            fajoAlto.ScaleY = Math.Min(fajo, 1 - (1 - FajoFino) * v);
+        }, desde, velocidad, rigidez, rebote, alLlegar);
 
     // Un problema sacude la tarjeta y lo dice en rojo: un rebote corto que dice «esto no».
     void Problema(string texto)
@@ -398,9 +417,12 @@ public partial class Ventana : Window
         Resorte.Animar((icono, "altura"), si ? -8 : 0, v => iconoAltura.Y = v, rigidez: 300, rebote: 0.3);
     }
 
-    // Al recibir los PDF la prensa aprieta una vez y vuelve.
-    void Apretar() =>
-        Resorte.Animar((icono, "ancho"), 1, v => iconoEscala.ScaleX = v, velocidad: -5, rigidez: 420, rebote: 0.45);
+    // Al recibir los PDF entra un fajo entero, y la prensa aprieta una vez y vuelve.
+    void Apretar()
+    {
+        Resorte.Animar((icono, "fajo"), 1, v => fajo = v, desde: fajo, rigidez: 900);
+        Prensa(0, velocidad: 30, rigidez: 420, rebote: 0.45);
+    }
 
     // Cuanto más se levanta la tarjeta, más sombra proyecta: con archivos encima, más que con el puntero.
     void Levantar()
@@ -438,7 +460,7 @@ public partial class Ventana : Window
         if (Resorte.Quieto) return;
         var papel = Papel();
         capa.Children.Add(papel);
-        var desde = icono.TranslatePoint(new Point(icono.ActualWidth / 2, icono.ActualHeight / 2), capa);
+        var desde = icono.TranslatePoint(new Point(49, 77), capa); // el fajo, abajo de la platina
         var clave = (papel, "t");
         Resorte.Animar(clave, 1, t =>
         {
@@ -449,7 +471,8 @@ public partial class Ventana : Window
             var x = u * u * desde.X + 2 * u * t * cima.X + t * t * hasta.X;
             var y = u * u * desde.Y + 2 * u * t * cima.Y + t * t * hasta.Y;
             var e = 1 - 0.45 * t;
-            papel.RenderTransform = new MatrixTransform(e, 0, 0, e, x - 9 * e, y - 11 * e);
+            var alto = e * Math.Min(1, 0.15 + 3 * t); // sale chata como el fajo y se endereza al levantar vuelo
+            papel.RenderTransform = new MatrixTransform(e, 0, 0, alto, x - 9 * e, y - 11 * alto);
             papel.Opacity = t < 0.85 ? 1 : (1 - t) / 0.15;
         }, desde: 0, rigidez: 70, alLlegar: () =>
         {
@@ -459,15 +482,15 @@ public partial class Ventana : Window
         });
     }
 
-    // Una hoja chiquita con la banda roja del PDF del ícono.
+    // Una hoja chiquita con la pestaña roja del PDF del ícono.
     Grid Papel() => new()
     {
         Width = 18, Height = 22,
         Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1.5, Opacity = 0.25 },
         Children =
         {
-            new Border { Background = Brushes.White, CornerRadius = new(3), BorderThickness = new(0.5), BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)) },
-            new Border { Height = 6, Margin = new(0, 0, 0, 4), VerticalAlignment = VerticalAlignment.Bottom, Background = (Brush)FindResource("Rojo") }
+            new Border { Background = new SolidColorBrush(Color.FromRgb(0xF7, 0xF4, 0xED)), CornerRadius = new(2), BorderThickness = new(0.5), BorderBrush = new SolidColorBrush(Color.FromArgb(0x40, 0, 0, 0)) },
+            new Border { Width = 10, Height = 6, Margin = new(0, 0, 2.5, 3), CornerRadius = new(1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Background = (Brush)FindResource("Rojo") }
         }
     };
 
@@ -549,7 +572,6 @@ public partial class Ventana : Window
             if (gs is null) return InstallFailed("La instalación terminó, pero no encontré Ghostscript.");
             updateOffered = false;
             Reposo();
-            Resorte.Animar((icono, "ancho"), 1, v => iconoEscala.ScaleX = v, rigidez: 300, rebote: 0.4);
             return true;
         }
         catch (Exception ex)
