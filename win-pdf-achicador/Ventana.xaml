@@ -200,7 +200,11 @@
                                 <Image Source="prensa/cabezal.png"/>
                             </Grid>
                         </Grid>
+                        <!-- ponytail-keep: la ruta se despliega sobre el nombre y crece hacia arriba (24 es el alto del
+                             renglón). Abajo del puntero, como sale siempre, tapaba el resultado hasta que uno movía el
+                             mouse. Centrada en el nombre también: una ruta larga ocupa dos renglones. -->
                         <TextBlock x:Name="titulo" Margin="0,10,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   ToolTipService.Placement="Top" ToolTipService.VerticalOffset="24"
                                    FontFamily="{StaticResource Titulos}" FontSize="18" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                         <!-- El tamaño original mientras trabaja; después, en rojo, lo que se consiguió. -->

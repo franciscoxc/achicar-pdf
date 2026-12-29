@@ -61,6 +61,8 @@ public partial class Ventana : Window
         tarjeta.MouseEnter += (_, _) => { encima = true; Levantar(); };
         tarjeta.MouseLeave += (_, _) => { encima = false; Levantar(); };
         Levantar(); // desde el arranque, la escala y la sombra son las del reposo: si no, saltan al pasar por primera vez
+        // Al soltar un PDF en el centro, el puntero queda justo sobre el nombre: la ruta sale solo si hace falta.
+        titulo.ToolTipOpening += (_, e) => e.Handled = !Cortado(titulo);
         actualizar.MouseEnter += (_, _) => Pulsar(actualizar, actualizarEscala, 1.08);
         actualizar.MouseLeave += (_, _) => Pulsar(actualizar, actualizarEscala, 1);
         actualizar.PreviewMouseLeftButtonDown += (_, _) => Pulsar(actualizar, actualizarEscala, 0.92);
@@ -452,6 +454,14 @@ public partial class Ventana : Window
 
     static void Pulsar(UIElement el, ScaleTransform escala, double v) =>
         Resorte.Animar((el, "pulso"), v, x => escala.ScaleX = escala.ScaleY = x, rigidez: 500, rebote: 0.3, reposo: 1);
+
+    // WPF no dice si le puso puntos suspensivos a un texto: se mide uno igual, sin límite de ancho.
+    static bool Cortado(TextBlock t)
+    {
+        var suelto = new TextBlock { Text = t.Text, FontFamily = t.FontFamily, FontSize = t.FontSize, FontWeight = t.FontWeight };
+        suelto.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return suelto.DesiredSize.Width > t.ActualWidth;
+    }
 
     // Los textos de la tarjeta no cambian de golpe: el nuevo aparece subiendo un poco sobre el anterior.
     static void Poner(TextBlock t, string texto)
