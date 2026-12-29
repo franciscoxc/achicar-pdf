@@ -101,10 +101,12 @@ public static class Actualizador
         if (!File.Exists(viejo)) return;
         try { File.Delete(viejo); }
         catch { } // si la versión anterior todavía se está cerrando, se borra en la próxima apertura
-        // Recién actualizada: sin este aviso, la carpeta que quedó abierta sigue mostrando el ícono anterior.
-        SHChangeNotify(0x2000, 0x5, Environment.ProcessPath!, 0); // SHCNE_UPDATEITEM, SHCNF_PATHW
+        // Recién actualizada: sin este aviso, el acceso directo del Escritorio se queda con el ícono anterior.
+        // ponytail-keep: SHCNE_UPDATEITEM, que nombra solo este archivo, no lo cambia ni a los 25 segundos. Este,
+        // en menos de 5 (medido en Windows Server 2025, 29/12/2026).
+        SHChangeNotify(0x08000000, 0, 0, 0); // SHCNE_ASSOCCHANGED
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    static extern void SHChangeNotify(int evento, int tipo, string ruta, nint nada);
+    [DllImport("shell32.dll")]
+    static extern void SHChangeNotify(int evento, int tipo, nint uno, nint otro);
 }
