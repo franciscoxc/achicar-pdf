@@ -37,6 +37,9 @@ static class Resorte
         e.Freno = 2 * (1 - rebote) * Math.Sqrt(rigidez);
         e.AlLlegar = alLlegar;
         if (Quieto) { Terminar(clave, e); return; }
+        // Con «desde», se dibuja ahí ya mismo. Esperando a Cuadro, WPF alcanzaba a mostrar un cuadro de antes: el
+        // texto o el botón que entraba fundiéndose se veía entero un instante.
+        if (desde is not null) aplicar(e.X);
         activos.Add(clave);
         if (enganchado) return;
         anterior = TimeSpan.Zero;

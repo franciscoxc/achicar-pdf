@@ -150,8 +150,8 @@
                     <Ellipse Width="260" Height="170" VerticalAlignment="Top" Margin="0,2,0,0" IsHitTestVisible="False">
                         <Ellipse.Fill>
                             <RadialGradientBrush>
-                                <GradientStop Color="#40FDDC84" Offset="0"/>
-                                <GradientStop Color="#00FDDC84" Offset="1"/>
+                                <GradientStop Color="#38E8B04B" Offset="0"/>
+                                <GradientStop Color="#00E8B04B" Offset="1"/>
                             </RadialGradientBrush>
                         </Ellipse.Fill>
                     </Ellipse>
@@ -164,29 +164,41 @@
                         <StackPanel.RenderTransform>
                             <TranslateTransform x:Name="contenidoCorrida" Y="44"/>
                         </StackPanel.RenderTransform>
-                        <!-- Cuatro piezas del mismo lienzo, una arriba de la otra. El fajo se achata contra la base
-                             (y = 921 de 1024). El cabezal es el tramo del cuello que tapa al tornillo: sin él, el
-                             tornillo queda pintado encima del hierro. Arranca apretada: al abrir la ventana, suelta. -->
-                        <Grid x:Name="icono" Width="88" Height="88" RenderTransformOrigin="0.5,0.6"
-                              RenderOptions.BitmapScalingMode="HighQuality">
-                            <Grid.RenderTransform>
-                                <TransformGroup>
-                                    <ScaleTransform x:Name="iconoEscala"/>
-                                    <TranslateTransform x:Name="iconoAltura"/>
-                                </TransformGroup>
-                            </Grid.RenderTransform>
-                            <Image Source="prensa/quieto.png"/>
-                            <Image Source="prensa/fajo.png" RenderTransformOrigin="0.5,0.8994">
-                                <Image.RenderTransform>
-                                    <ScaleTransform x:Name="fajoAlto" ScaleY="0.315"/>
-                                </Image.RenderTransform>
-                            </Image>
-                            <Image Source="prensa/platina.png">
-                                <Image.RenderTransform>
-                                    <TranslateTransform x:Name="platinaBaja" Y="6.5"/>
-                                </Image.RenderTransform>
-                            </Image>
-                            <Image Source="prensa/cabezal.png"/>
+                        <Grid Width="88" Height="88">
+                            <!-- La sombra de apoyo va aparte: cuando la prensa se asoma, queda en el piso. -->
+                            <Ellipse x:Name="apoyo" Width="92" Height="11" Margin="-2,0,-2,-4" VerticalAlignment="Bottom">
+                                <Ellipse.Fill>
+                                    <RadialGradientBrush>
+                                        <GradientStop Color="#73180A08" Offset="0"/>
+                                        <GradientStop Color="#00180A08" Offset="1"/>
+                                    </RadialGradientBrush>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <!-- Cuatro piezas del mismo lienzo, una arriba de la otra. El fajo se achata contra la base
+                                 (y = 921 de 1024). El cabezal es el tramo del cuello que tapa al tornillo: sin él, el
+                                 tornillo queda pintado encima del hierro. Va más ancho que el tornillo a propósito: al
+                                 ras, con la imagen achicada, se veían dos rayitas grises cruzando el cuello.
+                                 Arranca apretada: al abrir la ventana, suelta. -->
+                            <Grid x:Name="icono" RenderTransformOrigin="0.5,0.6" RenderOptions.BitmapScalingMode="HighQuality">
+                                <Grid.RenderTransform>
+                                    <TransformGroup>
+                                        <ScaleTransform x:Name="iconoEscala"/>
+                                        <TranslateTransform x:Name="iconoAltura"/>
+                                    </TransformGroup>
+                                </Grid.RenderTransform>
+                                <Image Source="prensa/quieto.png"/>
+                                <Image Source="prensa/fajo.png" RenderTransformOrigin="0.5,0.8994">
+                                    <Image.RenderTransform>
+                                        <ScaleTransform x:Name="fajoAlto" ScaleY="0.315"/>
+                                    </Image.RenderTransform>
+                                </Image>
+                                <Image Source="prensa/platina.png">
+                                    <Image.RenderTransform>
+                                        <TranslateTransform x:Name="platinaBaja" Y="6.5"/>
+                                    </Image.RenderTransform>
+                                </Image>
+                                <Image Source="prensa/cabezal.png"/>
+                            </Grid>
                         </Grid>
                         <TextBlock x:Name="titulo" Margin="0,10,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"
                                    FontFamily="{StaticResource Titulos}" FontSize="18" FontWeight="SemiBold"

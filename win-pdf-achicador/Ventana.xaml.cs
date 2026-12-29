@@ -414,7 +414,11 @@ public partial class Ventana : Window
         borde.StrokeDashArray = si ? null : new DoubleCollection([4, 3]);
         borde.SetResourceReference(Formas.Shape.StrokeProperty, si ? "AccentFillColorDefaultBrush" : "ControlStrongStrokeColorDefaultBrush");
         Resorte.Animar((icono, "escala"), si ? 1.1 : 1, v => iconoEscala.ScaleY = v, rigidez: 420, rebote: 0.3);
-        Resorte.Animar((icono, "altura"), si ? -8 : 0, v => iconoAltura.Y = v, rigidez: 300, rebote: 0.3);
+        Resorte.Animar((icono, "altura"), si ? -8 : 0, v =>
+        {
+            iconoAltura.Y = v;
+            apoyo.Opacity = Math.Clamp(1 + v / 14, 0, 1); // más lejos del piso, sombra más tenue
+        }, rigidez: 300, rebote: 0.3);
     }
 
     // Al recibir los PDF entra un fajo entero, y la prensa aprieta una vez y vuelve.
@@ -462,6 +466,7 @@ public partial class Ventana : Window
         capa.Children.Add(papel);
         var desde = icono.TranslatePoint(new Point(49, 77), capa); // el fajo, abajo de la platina
         var clave = (papel, "t");
+        var llego = false;
         Resorte.Animar(clave, 1, t =>
         {
             // El destino se mide en cada cuadro: el botón todavía está subiendo a su lugar.
@@ -474,11 +479,15 @@ public partial class Ventana : Window
             var alto = e * Math.Min(1, 0.15 + 3 * t); // sale chata como el fajo y se endereza al levantar vuelo
             papel.RenderTransform = new MatrixTransform(e, 0, 0, alto, x - 9 * e, y - 11 * alto);
             papel.Opacity = t < 0.85 ? 1 : (1 - t) / 0.15;
+            // Late cuando la hoja lo toca. En alLlegar latía medio segundo tarde: el resorte sigue asentándose
+            // cuando la hoja ya no se ve.
+            if (llego || t < 0.93) return;
+            llego = true;
+            Resorte.Animar((mostrar, "latido"), 1, v => mostrarEscala.ScaleX = mostrarEscala.ScaleY = v, velocidad: 2.5, rigidez: 500, rebote: 0.5);
         }, desde: 0, rigidez: 70, alLlegar: () =>
         {
             capa.Children.Remove(papel);
             Resorte.Olvidar(clave);
-            Resorte.Animar((mostrar, "latido"), 1, v => mostrarEscala.ScaleX = mostrarEscala.ScaleY = v, velocidad: 2.5, rigidez: 500, rebote: 0.5);
         });
     }
 

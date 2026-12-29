@@ -97,7 +97,14 @@ public static class Actualizador
 
     public static void BorrarViejo()
     {
-        try { File.Delete(Environment.ProcessPath + ".old"); }
+        var viejo = Environment.ProcessPath + ".old";
+        if (!File.Exists(viejo)) return;
+        try { File.Delete(viejo); }
         catch { } // si la versión anterior todavía se está cerrando, se borra en la próxima apertura
+        // Recién actualizada: sin este aviso, la carpeta que quedó abierta sigue mostrando el ícono anterior.
+        SHChangeNotify(0x2000, 0x5, Environment.ProcessPath!, 0); // SHCNE_UPDATEITEM, SHCNF_PATHW
     }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern void SHChangeNotify(int evento, int tipo, string ruta, nint nada);
 }
