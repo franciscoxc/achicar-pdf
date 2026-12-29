@@ -21,7 +21,7 @@ public partial class Ventana : Window
     string? gs;
     Compressor? active;
     string? salida; // el último PDF achicado, para «mostrar ahora»
-    bool working, updateOffered, buscando, anticipando, conBorrar, borrando, encima;
+    bool working, updateOffered, buscando, anticipando, conBorrar, borrando, encima, dentro;
     string? nuevoExe; // descargado y verificado: reemplaza al actual al reiniciar
 
     public Ventana(string[] files)
@@ -42,7 +42,7 @@ public partial class Ventana : Window
         target.PreviewTextInput += (_, e) => e.Handled = !e.Text.All(char.IsDigit);
         borrar.Click += (_, _) => Borrar();
         // La cruz gira un cuarto de vuelta antes de borrar: dice qué va a hacer.
-        borrar.MouseEnter += (_, _) => Resorte.Animar((borrar, "giro"), 90, v => borrarGiro.Angle = v, rigidez: 380, rebote: 0.3);
+        borrar.MouseEnter += (_, _) => Resorte.Animar((borrar, "giro"), 90, v => borrarGiro.Angle = v, rigidez: 380, rebote: 0.3, reposo: 0);
         borrar.MouseLeave += (_, _) => Resorte.Animar((borrar, "giro"), 0, v => borrarGiro.Angle = v, rigidez: 380, rebote: 0.3);
         emailPreset.Click += (_, _) => Elegir(10);
         portalPreset.Click += (_, _) => Elegir(2);
@@ -60,6 +60,7 @@ public partial class Ventana : Window
         // Todo lo que se puede tocar responde: al pasar por encima la tarjeta se levanta y su sombra crece.
         tarjeta.MouseEnter += (_, _) => { encima = true; Levantar(); };
         tarjeta.MouseLeave += (_, _) => { encima = false; Levantar(); };
+        Levantar(); // desde el arranque, la escala y la sombra son las del reposo: si no, saltan al pasar por primera vez
         actualizar.MouseEnter += (_, _) => Pulsar(actualizar, actualizarEscala, 1.08);
         actualizar.MouseLeave += (_, _) => Pulsar(actualizar, actualizarEscala, 1);
         actualizar.PreviewMouseLeftButtonDown += (_, _) => Pulsar(actualizar, actualizarEscala, 0.92);
@@ -67,11 +68,14 @@ public partial class Ventana : Window
         borrar.PreviewMouseLeftButtonDown += (_, _) => Pulsar(borrar, borrarEscala, 0.8);
         DragEnter += (_, e) => Arrastre(e);
         DragOver += (_, e) => Arrastre(e);
-        // WPF avisa DragLeave también al pasar de un elemento a otro adentro: cuenta solo si salió de la ventana.
-        DragLeave += (_, e) =>
+        // WPF avisa DragLeave también al pasar de un elemento a otro adentro, y en la misma llamada DragEnter. Por eso
+        // se espera a que termine: si nadie volvió a entrar, salió de la ventana.
+        // ponytail-keep: la posición no sirve para saberlo. Al salir, WPF manda la esquina del último elemento: si el
+        // PDF salía rápido desde la tarjeta parecía seguir adentro, y la prensa se quedaba levantada esperándolo.
+        DragLeave += (_, _) =>
         {
-            var p = e.GetPosition(this);
-            if (p.X <= 0 || p.Y <= 0 || p.X >= ActualWidth || p.Y >= ActualHeight) Anticipar(false);
+            dentro = false;
+            Dispatcher.BeginInvoke(() => { if (!dentro) Anticipar(false); });
         };
         Drop += (_, e) =>
         {
@@ -398,6 +402,7 @@ public partial class Ventana : Window
 
     void Arrastre(DragEventArgs e)
     {
+        dentro = true;
         var sirve = gs is not null && !working && e.Data.GetDataPresent(DataFormats.FileDrop);
         e.Effects = sirve ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
@@ -413,12 +418,12 @@ public partial class Ventana : Window
         Levantar();
         borde.StrokeDashArray = si ? null : new DoubleCollection([4, 3]);
         borde.SetResourceReference(Formas.Shape.StrokeProperty, si ? "AccentFillColorDefaultBrush" : "ControlStrongStrokeColorDefaultBrush");
-        Resorte.Animar((icono, "escala"), si ? 1.1 : 1, v => iconoEscala.ScaleY = v, rigidez: 420, rebote: 0.3);
+        Resorte.Animar((icono, "escala"), si ? 1.1 : 1, v => iconoEscala.ScaleY = v, rigidez: 420, rebote: 0.3, reposo: 1);
         Resorte.Animar((icono, "altura"), si ? -8 : 0, v =>
         {
             iconoAltura.Y = v;
             apoyo.Opacity = Math.Clamp(1 + v / 14, 0, 1); // más lejos del piso, sombra más tenue
-        }, rigidez: 300, rebote: 0.3);
+        }, rigidez: 300, rebote: 0.3, reposo: 0);
     }
 
     // Al recibir los PDF entra un fajo entero, y la prensa aprieta una vez y vuelve.
@@ -446,7 +451,7 @@ public partial class Ventana : Window
         }, rigidez: 500, rebote: 0.2);
 
     static void Pulsar(UIElement el, ScaleTransform escala, double v) =>
-        Resorte.Animar((el, "pulso"), v, x => escala.ScaleX = escala.ScaleY = x, rigidez: 500, rebote: 0.3);
+        Resorte.Animar((el, "pulso"), v, x => escala.ScaleX = escala.ScaleY = x, rigidez: 500, rebote: 0.3, reposo: 1);
 
     // Los textos de la tarjeta no cambian de golpe: el nuevo aparece subiendo un poco sobre el anterior.
     static void Poner(TextBlock t, string texto)

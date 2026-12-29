@@ -25,10 +25,14 @@ static class Resorte
     /// <param name="clave">Lo que se anima; con la misma clave, un destino nuevo sigue desde donde está.</param>
     /// <param name="rebote">0: llega sin pasarse; 0,3: un rebote chico.</param>
     /// <param name="velocidad">Un empujón inicial, para latir o sacudirse.</param>
+    /// <param name="desde">Arranca siempre de acá, esté donde esté.</param>
+    /// <param name="reposo">Dónde está si nunca se movió. Sin «desde» ni «reposo», la primera vez aparece en el
+    /// destino de un salto: con el primer PDF que se arrastraba, la prensa se levantaba en un solo cuadro.</param>
     public static void Animar(object clave, double destino, Action<double> aplicar, double? desde = null,
-        double velocidad = 0, double rigidez = 300, double rebote = 0, Action? alLlegar = null)
+        double velocidad = 0, double rigidez = 300, double rebote = 0, Action? alLlegar = null,
+        double? reposo = null)
     {
-        if (!estados.TryGetValue(clave, out var e)) estados[clave] = e = new Estado { X = desde ?? destino };
+        if (!estados.TryGetValue(clave, out var e)) estados[clave] = e = new Estado { X = desde ?? reposo ?? destino };
         else if (desde is double d) (e.X, e.V) = (d, 0);
         e.Aplicar = aplicar;
         e.Destino = destino;
