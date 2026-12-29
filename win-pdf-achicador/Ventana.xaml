@@ -28,7 +28,8 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="4,0,0,6"/>
             <Setter Property="VerticalAlignment" Value="Bottom"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}"/>
+            <!-- El terciario del tema, en modo claro, queda en 2:1 con esta letra: casi no se lee. -->
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
         </Style>
         <Style x:Key="Seccion" TargetType="Border">
             <Setter Property="CornerRadius" Value="8"/>
