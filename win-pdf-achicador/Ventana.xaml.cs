@@ -522,6 +522,7 @@ public partial class Ventana : Window
             (target.ActualHeight - numero.DesiredSize.Height) / 2), capa);
         var hasta = borrar.TranslatePoint(new Point(borrar.ActualWidth / 2, borrar.ActualHeight / 2), capa);
         var clave = (numero, "t");
+        var llego = false;
         Resorte.Animar(clave, 1, t =>
         {
             var e = 1 - 0.85 * t;
@@ -531,12 +532,15 @@ public partial class Ventana : Window
             var cy = desde.Y + numero.DesiredSize.Height / 2 + (hasta.Y - desde.Y - numero.DesiredSize.Height / 2) * t;
             numero.RenderTransform = new MatrixTransform(e, 0, 0, e, cx - w / 2, cy - h / 2);
             numero.Opacity = 1 - t * t;
+            // La cruz se va cuando el número la toca. En alLlegar esperaba 300 ms de más, como el latido de Volar.
+            if (llego || t < 0.93) return;
+            llego = true;
+            borrando = false;
+            UpdateModeUi();
         }, desde: 0, rigidez: 260, alLlegar: () =>
         {
             capa.Children.Remove(numero);
             Resorte.Olvidar(clave);
-            borrando = false;
-            UpdateModeUi();
         });
     }
 
