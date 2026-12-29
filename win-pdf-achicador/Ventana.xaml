@@ -28,7 +28,7 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="4,0,0,6"/>
             <Setter Property="VerticalAlignment" Value="Bottom"/>
-            <!-- El terciario del tema, en modo claro, queda en 2:1 con esta letra: casi no se lee. -->
+            <!-- El terciario del tema, en modo claro, da 3,3:1, y con esta letra tan chica casi no se leía. El secundario da 6. -->
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
         </Style>
         <Style x:Key="Seccion" TargetType="Border">
