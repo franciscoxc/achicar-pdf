@@ -1,10 +1,16 @@
 # Achicar PDF
 
+**In English:** Achicar PDF is a free, open source PDF compressor for Windows. Once it's set up, it works offline: your files never leave your PC.
+
+Type the maximum size you need, in MB, and drop in your scanned PDFs. It finds the best quality that fits.
+
+The window is in Spanish, with very little to read. [Download for Windows](https://github.com/franciscoxc/achicar-pdf/releases/latest/download/Achicar.PDF.x64.exe) · [More in English](https://franxc.com/en/achicar-pdf/)
+
 Achicar PDF es una app simple para Windows que reduce PDFs escaneados usando
 Ghostscript. Está pensada para tirar un PDF, decir cuánto puede pesar como
 máximo y guardar el resultado en la misma carpeta del original.
 
-**[⬇ Descargar Achicar PDF 1.3.1 para Windows x64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.3.1/Achicar.PDF.x64.exe)** · [ARM64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.3.1/Achicar.PDF.arm.exe) · [Página de la app en franxc.com](https://franxc.com/achicar-pdf/)
+**[⬇ Descargar Achicar PDF 1.3.2 para Windows x64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.3.2/Achicar.PDF.x64.exe)** · [ARM64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.3.2/Achicar.PDF.arm.exe) · [Página de la app en franxc.com](https://franxc.com/achicar-pdf/)
 
 <img src="assets/achicar-pdf-screenshot.png" alt="Achicar PDF con el diseño de Windows 11, listo para recibir un PDF, con tamaño máximo de 10 MB" width="300">
 <img src="assets/achicar-pdf-resultado.png" alt="Achicar PDF después de achicar un escaneo de 4,7 MB a 973 KB, con el botón mostrar ahora" width="300">
