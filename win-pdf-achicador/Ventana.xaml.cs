@@ -365,13 +365,15 @@ public partial class Ventana : Window
     static extern int DwmSetWindowAttribute(IntPtr ventana, int atributo, ref int valor, int largo);
 
     // Windows muestra la ventana antes del primer dibujo de WPF, y hasta ahí se la veía blanca: en modo oscuro, un
-    // destello la primera vez que se abre. Se la pinta una vez del color que va a tener, apenas Windows la muestra.
+    // destello la primera vez que se abre. Se la pinta del color que va a tener en el primer aviso que llega con la ventana
+    // a la vista, y una sola vez: después taparía lo que ya dibujó WPF.
     // ponytail-keep: con el pincel de la clase seguía blanca, porque WPF contesta que del fondo se ocupa él y no pinta
-    // nada. Y tapada con DWMWA_CLOAK hasta el primer dibujo, en Windows 11 no volvía a aparecer.
+    // nada. En WM_NCPAINT llegaba tarde: Windows antes la activa, y eran más de 20 ms en blanco. Y tapada con DWMWA_CLOAK
+    // hasta el primer dibujo, en Windows 11 no volvía a aparecer.
     IntPtr SinDestello(IntPtr ventana, int aviso, IntPtr w, IntPtr l, ref bool hecho)
     {
-        if (aviso != 0x85) return 0; // WM_NCPAINT
-        HwndSource.FromHwnd(ventana).RemoveHook(SinDestello); // después taparía lo que ya dibujó WPF
+        if (!IsWindowVisible(ventana)) return 0;
+        HwndSource.FromHwnd(ventana).RemoveHook(SinDestello);
         // En Windows 11 el fondo es transparente, y el negro pintado así también: se ve el Mica.
         var fondo = Background is SolidColorBrush { Color: { A: 255 } c } ? c.R | c.G << 8 | c.B << 16 : 0;
         var lienzo = GetDC(ventana);
@@ -380,6 +382,9 @@ public partial class Ventana : Window
         _ = ReleaseDC(ventana, lienzo);
         return 0;
     }
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr ventana);
 
     [DllImport("user32.dll")]
     static extern IntPtr GetDC(IntPtr ventana);
