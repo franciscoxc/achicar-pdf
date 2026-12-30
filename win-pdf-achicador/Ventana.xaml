@@ -181,9 +181,9 @@
                         <TranslateTransform x:Name="tarjetaCorrida"/>
                     </TransformGroup>
                 </Button.RenderTransform>
-                <!-- MinHeight con lugar para lo más alto que se muestra, una pregunta de cuatro renglones con sus botones: así la
+                <!-- MinHeight con lugar para lo más alto que se muestra, el resultado con tres PDF que quedaron igual: así la
                      ventana no pega un salto. -->
-                <Grid MinHeight="284">
+                <Grid MinHeight="288">
                     <!-- La sombra va en el fondo y no en la tarjeta: en la tarjeta la proyectarían también los textos.
                          Crece cuando la tarjeta se levanta. -->
                     <Border x:Name="fondo" CornerRadius="12" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
@@ -266,8 +266,9 @@
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                             <TextBlock.RenderTransform><TranslateTransform/></TextBlock.RenderTransform>
                         </TextBlock>
-                        <!-- Lo que falta contar del resultado: los PDF que quedaron igual y por qué. Entran dos y medio, y el
-                             cortado avisa que hay más abajo. IsTabStop, porque un ScrollViewer viene salteado por el tabulador. -->
+                        <!-- Lo que falta contar del resultado: los PDF que quedaron igual y por qué. Hasta tres entran enteros.
+                             Con más se ven dos y medio, y el cortado avisa que hay más abajo. IsTabStop, porque un
+                             ScrollViewer viene salteado por el tabulador. -->
                         <ScrollViewer x:Name="detalle" Height="0" Opacity="0" Focusable="False" IsTabStop="True" VerticalScrollBarVisibility="Auto"
                                       FocusVisualStyle="{StaticResource FocoLista}" AutomationProperties.Name="Los que quedaron igual">
                             <StackPanel x:Name="filas" Margin="0,4,0,0" TextElement.FontSize="12"/>

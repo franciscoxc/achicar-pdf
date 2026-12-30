@@ -511,7 +511,7 @@ public partial class Ventana : Window
             mostrar.Height = Math.Max(0, de.Height + (a.Height - de.Height) * t);
             mostrarCorrida.X = dx * (1 - t);
             mostrarCorrida.Y = dy * (1 - t);
-            mostrarTexto.Opacity = Math.Clamp((t - 0.5) / 0.3, 0, 1);
+            mostrarTexto.Opacity = Math.Clamp((t - 0.8) / 0.2, 0, 1); // antes todavía no entra, y se veía cortado por abajo
         }, desde: 0, rigidez: 220, rebote: 0.15, alLlegar: () => mostrar.Width = mostrar.Height = double.NaN);
     }
 
@@ -535,13 +535,13 @@ public partial class Ventana : Window
         {
             filas.Children.Clear();
             foreach (var f in nuevas) filas.Children.Add(f);
-            filas.Margin = new(0, 4, nuevas.Count > 2 ? 14 : 0, 0); // la barra para bajar pisaba las razones
+            filas.Margin = new(0, 4, nuevas.Count > 3 ? 14 : 0, 0); // la barra para bajar pisaba las razones
             detalle.ScrollToTop();
         }
-        detalle.Focusable = nuevas.Count > 2; // para bajar con las flechas cuando no entran todas
+        detalle.Focusable = nuevas.Count > 3; // para bajar con las flechas cuando no entran todas
         filas.Measure(new Size(contenido.ActualWidth, double.PositiveInfinity));
         Opacidad(detalle, hay ? 1 : 0);
-        Resorte.Animar((detalle, "alto"), hay ? Math.Min(46, filas.DesiredSize.Height) : 0, v => detalle.Height = Math.Max(0, v),
+        Resorte.Animar((detalle, "alto"), nuevas.Count > 3 ? 46 : hay ? filas.DesiredSize.Height : 0, v => detalle.Height = Math.Max(0, v),
             desde: detalle.ActualHeight, rigidez: 260, alLlegar: () => { if (!hay) filas.Children.Clear(); });
     }
 
@@ -827,8 +827,9 @@ public partial class Ventana : Window
         updateOffered = true;
         // Los botones van con su nombre: el asistente de Ghostscript sale en inglés también en un Windows en español.
         const string Pasos = "Windows te pedirá permiso: aprieta Sí. El instalador está en inglés: aprieta Next, I Agree, Install y Finish.";
+        const string Falta = $"Instalar Ghostscript, que es el que achica los PDF. {Pasos}";
         var instalar = gs is null
-            ? await Preguntar("Falta un paso", $"Instalar Ghostscript, que es el que achica los PDF. {Pasos}", "instalar Ghostscript", null)
+            ? await Preguntar("Falta un paso", Falta, "instalar Ghostscript", null)
             : await Preguntar("Tu Ghostscript es viejo", $"La versión {version} tiene fallas de seguridad conocidas. {Pasos}", "instalar la nueva", "ahora no");
         while (instalar)
         {
@@ -843,6 +844,7 @@ public partial class Ventana : Window
                 while (!await Preguntar("Instalación incompleta", fallo, "probar de nuevo", "descarga oficial", error: true)) DescargaOficial();
                 gs = Ghostscript.Find(); // pudo instalarlo a mano, desde la página
                 instalar = gs is null;
+                if (instalar) Decir("Falta un paso", Falta); // si no, descargaba con el error todavía en rojo
             }
             else
             {
