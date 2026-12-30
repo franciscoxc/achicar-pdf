@@ -912,9 +912,11 @@ public partial class Ventana : Window
                 return "El instalador descargado no tiene una firma digital válida de Artifex, así que no lo ejecuté.";
 
             estado.Text = "instalando Ghostscript…";
-            if (!await RunInstaller(installer)) return "No se pudo ejecutar el instalador.";
+            var bien = await RunInstaller(installer);
 
-            if (Ghostscript.Find() is not { } nuevo) return "La instalación terminó, pero no encontré Ghostscript.";
+            // Manda que haya quedado, y no con qué código salió el instalador: una de 150 veces se cayó al cerrarse, con todo
+            // ya instalado, y la app decía que no lo había podido ejecutar.
+            if (Instalado() is not { } nuevo) return bien ? "La instalación terminó, pero no encontré Ghostscript." : "No se pudo ejecutar el instalador.";
             gs = nuevo;
             return null;
         }
@@ -931,6 +933,10 @@ public partial class Ventana : Window
             try { if (installer is not null) File.Delete(installer); } catch { }
         }
     }
+
+    // El que se acaba de instalar. Al cambiar uno viejo, hasta que termina Find sigue encontrando el viejo.
+    static string? Instalado() =>
+        Ghostscript.Find() is { } hay && !(Ghostscript.VersionOf(hay) < Ghostscript.MinSafe) ? hay : null;
 
     static async Task<(string url, string name, string note)?> GetGhostscriptInstaller()
     {
@@ -1004,8 +1010,7 @@ public partial class Ventana : Window
             for (var quieto = 0; quieto < 5 && await Task.WhenAny(fin, Task.Delay(1000)) != fin;)
             {
                 process.Refresh();
-                var listo = process.MainWindowHandle == 0 && Ghostscript.Find() is { } nuevo && Ghostscript.VersionOf(nuevo) >= Ghostscript.MinSafe;
-                quieto = listo ? quieto + 1 : 0;
+                quieto = process.MainWindowHandle == 0 && Instalado() is not null ? quieto + 1 : 0;
             }
             var ok = !process.HasExited || process.ExitCode == 0;
             process.Dispose();
