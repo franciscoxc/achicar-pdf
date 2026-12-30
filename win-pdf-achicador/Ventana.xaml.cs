@@ -72,7 +72,11 @@ public partial class Ventana : Window
         manual.MouseEnter += (_, _) => Atenuar();
         manual.MouseLeave += (_, _) => Atenuar();
         // Al abrir, y cuando Windows pasa de claro a oscuro: WPF no avisa, pero a la ventana le cambia el color de letra.
-        SourceInitialized += (_, _) => Tema();
+        SourceInitialized += (_, _) =>
+        {
+            Tema();
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(SinDestello);
+        };
         DependencyPropertyDescriptor.FromProperty(ForegroundProperty, typeof(Window)).AddValueChanged(this, (_, _) => Tema());
 
         // Los botones de adentro de la tarjeta también avisan su clic a la tarjeta: solo cuenta el de ella.
@@ -359,6 +363,36 @@ public partial class Ventana : Window
 
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr ventana, int atributo, ref int valor, int largo);
+
+    // Windows muestra la ventana antes del primer dibujo de WPF, y hasta ahí se la veía blanca: en modo oscuro, un
+    // destello al abrir. Se la pinta una vez del color que va a tener, apenas Windows la muestra.
+    // ponytail-keep: con el pincel de la clase seguía blanca, porque WPF contesta que del fondo se ocupa él y no pinta
+    // nada. Y tapada con DWMWA_CLOAK hasta el primer dibujo, en Windows 11 no volvía a aparecer.
+    IntPtr SinDestello(IntPtr ventana, int aviso, IntPtr w, IntPtr l, ref bool hecho)
+    {
+        if (aviso != 0x85) return 0; // WM_NCPAINT
+        HwndSource.FromHwnd(ventana).RemoveHook(SinDestello); // después taparía lo que ya dibujó WPF
+        if (Background is SolidColorBrush { Color: { A: 255 } c }) // en Windows 11 es transparente, y se ve el Mica
+        {
+            var lienzo = GetDC(ventana);
+            _ = SetBkColor(lienzo, c.R | c.G << 8 | c.B << 16);
+            ExtTextOut(lienzo, 0, 0, 2, [0, 0, 32767, 32767], null, 0, 0); // 2 = ETO_OPAQUE: sin texto, pinta el rectángulo
+            _ = ReleaseDC(ventana, lienzo);
+        }
+        return 0;
+    }
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetDC(IntPtr ventana);
+
+    [DllImport("user32.dll")]
+    static extern int ReleaseDC(IntPtr ventana, IntPtr lienzo);
+
+    [DllImport("gdi32.dll")]
+    static extern int SetBkColor(IntPtr lienzo, int color);
+
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+    static extern bool ExtTextOut(IntPtr lienzo, int x, int y, int opciones, int[] zona, string? texto, int largo, IntPtr espacios);
 
     // ---- Los modos ----
 
