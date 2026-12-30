@@ -138,6 +138,7 @@ public class CompressorTests : IDisposable
         using var compressor = new Compressor(Gs);
         var error = await Assert.ThrowsAsync<CompressException>(() => compressor.Manual(locked, 100, false));
         Assert.Contains("contraseña", error.Message);
+        Assert.Equal("tiene contraseña", error.Corto);
     }
 
     [Fact]
@@ -147,7 +148,8 @@ public class CompressorTests : IDisposable
         File.WriteAllBytes(broken, File.ReadAllBytes(Scan)[..60_000]);
 
         using var compressor = new Compressor(Gs);
-        await Assert.ThrowsAsync<CompressException>(() => compressor.Manual(broken, 100, false));
+        var error = await Assert.ThrowsAsync<CompressException>(() => compressor.Manual(broken, 100, false));
+        Assert.Equal("no se puede leer", error.Corto);
     }
 
     [Fact]

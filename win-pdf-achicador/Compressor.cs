@@ -5,7 +5,11 @@ using System.Text.RegularExpressions;
 // Una pasada de Ghostscript ya terminada. Ppi null = sin bajar la resolución de las imágenes.
 sealed record Attempt(int? Ppi, bool Gray, string Path, long Size);
 
-sealed class CompressException(string message) : Exception(message);
+// Corto es la misma razón en dos palabras, para la lista cuando se achican varios.
+sealed class CompressException(string message, string corto) : Exception(message)
+{
+    public string Corto => corto;
+}
 
 // Motor sin WinForms (así se puede probar aparte): arma los argumentos de Ghostscript, busca el PPI
 // que entra en un tamaño y guarda los intentos en su propia carpeta de %TEMP%, que borra al final.
@@ -130,10 +134,10 @@ sealed class Compressor(string gs, IProgress<(string Text, int Percent)>? progre
         }
 
         if (cancelled) throw new OperationCanceledException();
-        if (password) throw new CompressException("El PDF tiene contraseña. Quítasela y vuelve a intentarlo.");
+        if (password) throw new CompressException("El PDF tiene contraseña. Quítasela y vuelve a intentarlo.", "tiene contraseña");
         // Con un PDF ilegible Ghostscript igual sale con código 0 y entrega una página en blanco.
         if (process.ExitCode != 0 || pages == 0 || done < pages || !File.Exists(output))
-            throw new CompressException("No pude leer el PDF: parece dañado o no es un PDF.");
+            throw new CompressException("No pude leer el PDF: parece dañado o no es un PDF.", "no se puede leer");
         return new Attempt(ppi, gray, output, new FileInfo(output).Length);
     }
 

@@ -11,10 +11,33 @@
         <SolidColorBrush x:Key="Rojo" Color="#C42B1C"/>
         <FontFamily x:Key="Iconos">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
         <FontFamily x:Key="Titulos">Segoe UI Variable Display, Segoe UI</FontFamily>
+        <!-- El anillo de foco de Windows, con el radio de cada pieza. Sin esto, los botones de abajo usaban el de antes, un
+             punteado negro que en modo oscuro no se veía. -->
+        <Style x:Key="FocoRedondo">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="-3" RadiusX="19" RadiusY="19" StrokeThickness="2"
+                                   Stroke="{DynamicResource KeyboardFocusBorderColorBrush}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="FocoTarjeta">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="-4" RadiusX="16" RadiusY="16" StrokeThickness="2"
+                                   Stroke="{DynamicResource KeyboardFocusBorderColorBrush}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Botón sin aspecto de botón: la tarjeta, la cruz y la flecha se dibujan solas, y siguen siendo
              botones para el teclado y el lector de pantalla. -->
         <Style x:Key="Llano" TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocoRedondo}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -24,7 +47,7 @@
             </Setter>
         </Style>
         <Style x:Key="Rotulo" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="4,0,0,6"/>
             <Setter Property="VerticalAlignment" Value="Bottom"/>
@@ -62,7 +85,7 @@
                                 <RotateTransform Angle="-90"/>
                             </Ellipse.RenderTransform>
                         </Ellipse>
-                        <TextBlock x:Name="actualizarTexto" Text="Reiniciar para actualizar" Opacity="0" Margin="14,0,34,0"
+                        <TextBlock x:Name="actualizarTexto" Text="Reiniciar para actualizar" Visibility="Collapsed" Opacity="0" Margin="14,0,34,0"
                                    VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"/>
                         <Grid Width="32" HorizontalAlignment="Right" RenderTransformOrigin="0.5,0.5">
@@ -89,8 +112,9 @@
                         <Grid Width="78">
                             <TextBox x:Name="target" MaxLength="3" TextAlignment="Right" Padding="8,5,30,6"
                                      AutomationProperties.Name="Tamaño máximo en MB"/>
-                            <Button x:Name="borrar" Style="{StaticResource Llano}" Width="18" Height="18"
-                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                            <!-- El círculo mide 18 y se toca en 28: había que apuntarle. -->
+                            <Button x:Name="borrar" Style="{StaticResource Llano}" Width="28" Height="28"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,3,0"
                                     Opacity="0" IsHitTestVisible="False" Focusable="False" ToolTip="Borrar"
                                     AutomationProperties.Name="Borrar el tamaño máximo" RenderTransformOrigin="0.5,0.5">
                                 <Button.RenderTransform>
@@ -99,8 +123,8 @@
                                         <RotateTransform x:Name="borrarGiro"/>
                                     </TransformGroup>
                                 </Button.RenderTransform>
-                                <Grid>
-                                    <Ellipse Fill="{StaticResource Rojo}"/>
+                                <Grid Background="Transparent">
+                                    <Ellipse Width="18" Height="18" Fill="{StaticResource Rojo}"/>
                                     <TextBlock Text="&#xE711;" FontFamily="{StaticResource Iconos}" FontSize="8"
                                                Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Grid>
@@ -117,10 +141,14 @@
             </Border>
 
             <TextBlock Style="{StaticResource Rotulo}" Text="MODO MANUAL" Margin="4,14,0,6"/>
+            <!-- Con un tamaño escrito este modo espera, atenuado. Tocarlo lo prende. -->
             <Border x:Name="manual" Style="{StaticResource Seccion}">
                 <StackPanel>
                     <CheckBox x:Name="gray" Content="Quitar color" MinWidth="0"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                    <!-- Las tres son una sola parada del tabulador, y entre ellas se anda con las flechas: ahora que este modo
+                         no se deshabilita, llegar a la tarjeta costaba cuatro paradas más. -->
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0"
+                                KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle">
                         <RadioButton x:Name="light" Content="Pequeño" Tag="75" MinWidth="0" Margin="0,0,14,0"/>
                         <RadioButton x:Name="normal" Content="Normal" Tag="100" MinWidth="0" Margin="0,0,14,0" IsChecked="True"/>
                         <RadioButton x:Name="quality" Content="Más calidad" Tag="150" MinWidth="0"/>
@@ -128,8 +156,10 @@
                 </StackPanel>
             </Border>
 
-            <!-- La tarjeta: donde se sueltan los PDF, o se hace clic para buscarlos. -->
+            <!-- La tarjeta: donde se sueltan los PDF, o se hace clic para buscarlos. Si hay algo para preguntar, se pregunta
+                 acá adentro. -->
             <Button x:Name="tarjeta" Style="{StaticResource Llano}" Margin="0,16,0,0" RenderTransformOrigin="0.5,0.5"
+                    FocusVisualStyle="{StaticResource FocoTarjeta}"
                     AutomationProperties.Name="Elegir los PDF para achicar">
                 <Button.RenderTransform>
                     <TransformGroup>
@@ -137,8 +167,9 @@
                         <TranslateTransform x:Name="tarjetaCorrida"/>
                     </TransformGroup>
                 </Button.RenderTransform>
-                <!-- MinHeight con lugar para un resultado de dos renglones: así la ventana no pega un salto. -->
-                <Grid MinHeight="282">
+                <!-- MinHeight con lugar para lo más alto que se muestra, una pregunta de cuatro renglones con sus botones: así la
+                     ventana no pega un salto. -->
+                <Grid MinHeight="284">
                     <!-- La sombra va en el fondo y no en la tarjeta: en la tarjeta la proyectarían también los textos.
                          Crece cuando la tarjeta se levanta. -->
                     <Border x:Name="fondo" CornerRadius="12" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
@@ -156,14 +187,17 @@
                             </RadialGradientBrush>
                         </Ellipse.Fill>
                     </Ellipse>
-                    <!-- Punteado: dice «suelta aquí». Con archivos encima se vuelve continuo y del color de acento. -->
+                    <!-- Punteado: dice «suelta aquí». Con archivos encima los puntos crecen hasta tocarse, y arriba aparece el
+                         mismo borde en el color de acento. -->
                     <Rectangle x:Name="borde" RadiusX="12" RadiusY="12" StrokeThickness="1.5" StrokeDashArray="4 3"
                                Stroke="{DynamicResource ControlStrongStrokeColorDefaultBrush}"/>
+                    <Rectangle x:Name="bordeVivo" RadiusX="12" RadiusY="12" StrokeThickness="1.5" StrokeDashArray="4 3" Opacity="0"
+                               Stroke="{DynamicResource AccentFillColorDefaultBrush}"/>
                     <!-- Sin trabajo la zona de abajo está vacía y el contenido baja hasta quedar centrado; cuando la
                          zona se llena, sube a hacerle lugar. -->
                     <StackPanel x:Name="contenido" VerticalAlignment="Center" Margin="18,16,18,16">
                         <StackPanel.RenderTransform>
-                            <TranslateTransform x:Name="contenidoCorrida" Y="44"/>
+                            <TranslateTransform x:Name="contenidoCorrida" Y="30"/>
                         </StackPanel.RenderTransform>
                         <Grid Width="88" Height="88">
                             <!-- La sombra de apoyo va aparte: cuando la prensa se asoma, queda en el piso. -->
@@ -201,29 +235,50 @@
                                 <Image Source="prensa/cabezal.png"/>
                             </Grid>
                         </Grid>
-                        <!-- ponytail-keep: la ruta se despliega sobre el nombre y crece hacia arriba (24 es el alto del
-                             renglón). Abajo del puntero, como sale siempre, tapaba el resultado hasta que uno movía el
-                             mouse. Centrada en el nombre también: una ruta larga ocupa dos renglones. -->
-                        <TextBlock x:Name="titulo" Margin="0,10,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"
-                                   ToolTipService.Placement="Top" ToolTipService.VerticalOffset="24"
+                        <!-- ponytail-keep: la ruta se despliega sobre el nombre y crece hacia arriba (el VerticalOffset es el
+                             alto del renglón, y lo pone Ventana.xaml.cs porque el nombre cambia de tamaño). Abajo del puntero,
+                             como sale siempre, tapaba el resultado hasta que uno movía el mouse. Centrada en el nombre
+                             también: una ruta larga ocupa dos renglones. -->
+                        <TextBlock x:Name="titulo" Margin="0,8,0,0" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   ToolTipService.Placement="Top"
                                    FontFamily="{StaticResource Titulos}" FontSize="18" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
-                        <!-- El tamaño original mientras trabaja; después, en rojo, lo que se consiguió. -->
-                        <TextBlock x:Name="bajada" Margin="6,2,6,0" TextAlignment="Center" TextWrapping="Wrap" FontSize="13"
-                                   AutomationProperties.LiveSetting="Polite"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
-                        <Grid x:Name="zona" Height="76" Margin="0,12,0,0">
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                            <TextBlock.RenderTransform><TranslateTransform/></TextBlock.RenderTransform>
+                        </TextBlock>
+                        <!-- El tamaño original mientras trabaja; después, en rojo y grande, lo que se consiguió. Los números van
+                             todos del mismo ancho: el 1 es más angosto, y al rodar el renglón temblaba. -->
+                        <TextBlock x:Name="bajada" Margin="0,2,0,0" TextAlignment="Center" TextWrapping="Wrap" FontSize="13"
+                                   Typography.NumeralAlignment="Tabular" AutomationProperties.LiveSetting="Polite"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                            <TextBlock.RenderTransform><TranslateTransform/></TextBlock.RenderTransform>
+                        </TextBlock>
+                        <!-- Lo que falta contar del resultado: los PDF que quedaron igual y por qué. Entran dos y medio, y el
+                             cortado avisa que hay más abajo. -->
+                        <ScrollViewer x:Name="detalle" Height="0" Opacity="0" Focusable="False" VerticalScrollBarVisibility="Auto"
+                                      FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}">
+                            <StackPanel x:Name="filas" Margin="0,4,0,0" TextElement.FontSize="12"/>
+                        </ScrollViewer>
+                        <Grid x:Name="zona" Height="48" Margin="0,12,0,0">
                             <StackPanel x:Name="trabajo" Visibility="Collapsed" VerticalAlignment="Center">
                                 <Grid>
                                     <TextBlock x:Name="estado" VerticalAlignment="Center" FontSize="12" Margin="0,0,96,0"
-                                               TextTrimming="CharacterEllipsis"
+                                               TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
                                     <Button x:Name="cancelar" Content="cancelar" HorizontalAlignment="Right" Padding="12,4"
                                             FontSize="13"/>
                                 </Grid>
-                                <ProgressBar x:Name="progreso" Margin="0,12,0,0" Maximum="100"/>
+                                <ProgressBar x:Name="progreso" Margin="0,10,0,0" Maximum="100"/>
                             </StackPanel>
-                            <Button x:Name="mostrar" Content="mostrar ahora" Visibility="Collapsed" Padding="16,5" RenderTransformOrigin="0.5,0.5"
+                            <!-- El azul de la barra, que al terminar viaja y se convierte en «mostrar ahora». -->
+                            <Border x:Name="forma" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                    CornerRadius="4" IsHitTestVisible="False" UseLayoutRounding="False"
+                                    Background="{DynamicResource AccentButtonBackground}">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="formaCorrida"/>
+                                </Border.RenderTransform>
+                            </Border>
+                            <Button x:Name="mostrar" Style="{DynamicResource AccentButtonStyle}" Content="mostrar ahora"
+                                    Visibility="Collapsed" Padding="16,5" RenderTransformOrigin="0.5,0.5"
                                     HorizontalAlignment="Center" VerticalAlignment="Center"
                                     AutomationProperties.Name="Mostrar el PDF achicado en su carpeta">
                                 <Button.RenderTransform>
@@ -233,6 +288,11 @@
                                     </TransformGroup>
                                 </Button.RenderTransform>
                             </Button>
+                            <StackPanel x:Name="pregunta" Visibility="Collapsed" Orientation="Horizontal"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button x:Name="aceptar" Style="{DynamicResource AccentButtonStyle}" IsDefault="True" Padding="16,5"/>
+                                <Button x:Name="rechazar" Margin="8,0,0,0" Padding="16,5"/>
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
                     </Grid>

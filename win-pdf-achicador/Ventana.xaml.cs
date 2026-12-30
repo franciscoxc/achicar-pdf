@@ -1,14 +1,16 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
-using Formas = System.Windows.Shapes;
 
 public partial class Ventana : Window
 {
@@ -21,7 +23,9 @@ public partial class Ventana : Window
     string? gs;
     Compressor? active;
     string? salida; // el último PDF achicado, para «mostrar ahora»
-    bool working, updateOffered, buscando, anticipando, conBorrar, borrando, encima, dentro;
+    TaskCompletionSource<bool>? respuesta; // hay una pregunta en la tarjeta, esperando
+    FrameworkElement? abajo; // lo que muestra la zona de abajo de la tarjeta
+    bool working, updateOffered, buscando, anticipando, conBorrar, borrando, encima, dentro, espera;
     string? nuevoExe; // descargado y verificado: reemplaza al actual al reiniciar
 
     public Ventana(string[] files)
@@ -47,22 +51,47 @@ public partial class Ventana : Window
         emailPreset.Click += (_, _) => Elegir(10);
         portalPreset.Click += (_, _) => Elegir(2);
         mostrar.Click += (_, _) => OpenOutput();
-        cancelar.Click += (_, _) => active?.Cancel();
+        cancelar.Click += (_, _) =>
+        {
+            cancelar.IsEnabled = false;
+            // Fuera del hilo de la ventana: esperar a que Ghostscript suelte sus archivos la dejaba congelada.
+            if (active is { } c) Task.Run(c.Cancel);
+        };
+        aceptar.Click += (_, _) => Contestar(true);
+        rechazar.Click += (_, _) => Contestar(false);
+        foreach (var b in new[] { emailPreset, portalPreset, cancelar, mostrar, aceptar, rechazar }) Vivo(b);
+
+        // El modo manual se prende tocándolo, en una opción o al lado. Con Checked además del clic, porque un lector de
+        // pantalla elige sin hacer clic.
+        manual.MouseLeftButtonUp += (_, _) => PrenderManual();
+        manual.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, _) => PrenderManual()));
+        manual.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => PrenderManual()));
+        // Quien toca un «Quitar color» que estaba marcado y en espera lo quiere usar: no se desmarca.
+        gray.Unchecked += (_, _) => { if (espera) gray.IsChecked = true; };
+        manual.MouseEnter += (_, _) => Atenuar();
+        manual.MouseLeave += (_, _) => Atenuar();
+        // Al arrancar los colores del tema todavía no están, y si Windows pasa de claro a oscuro, cambian.
+        Loaded += (_, _) => Atenuar();
+        Activated += (_, _) => Atenuar();
 
         // Los botones de adentro de la tarjeta también avisan su clic a la tarjeta: solo cuenta el de ella.
         tarjeta.Click += async (_, e) =>
         {
-            if (e.OriginalSource == tarjeta) await PickAndCompress();
+            if (e.OriginalSource == tarjeta && respuesta is null) await PickAndCompress();
         };
         // Lo que va a pasar se insinúa: la tarjeta cede bajo el puntero antes de abrir el diálogo.
-        tarjeta.PreviewMouseLeftButtonDown += (_, e) => { if (!EnBoton(e)) Escalar(0.985); };
+        tarjeta.PreviewMouseLeftButtonDown += (_, e) => { if (!EnBoton(e) && respuesta is null) Escalar(0.985); };
         tarjeta.PreviewMouseLeftButtonUp += (_, _) => Levantar();
         // Todo lo que se puede tocar responde: al pasar por encima la tarjeta se levanta y su sombra crece.
         tarjeta.MouseEnter += (_, _) => { encima = true; Levantar(); };
         tarjeta.MouseLeave += (_, _) => { encima = false; Levantar(); };
         Levantar(); // desde el arranque, la escala y la sombra son las del reposo: si no, saltan al pasar por primera vez
         // Al soltar un PDF en el centro, el puntero queda justo sobre el nombre: la ruta sale solo si hace falta.
-        titulo.ToolTipOpening += (_, e) => e.Handled = !Cortado(titulo);
+        titulo.ToolTipOpening += (_, e) =>
+        {
+            e.Handled = !Cortado(titulo);
+            ToolTipService.SetVerticalOffset(titulo, titulo.ActualHeight);
+        };
         actualizar.MouseEnter += (_, _) => Pulsar(actualizar, actualizarEscala, 1.08);
         actualizar.MouseLeave += (_, _) => Pulsar(actualizar, actualizarEscala, 1);
         actualizar.PreviewMouseLeftButtonDown += (_, _) => Pulsar(actualizar, actualizarEscala, 0.92);
@@ -107,10 +136,11 @@ public partial class Ventana : Window
 
     int ManualPpi => int.Parse((string)new[] { light, normal, quality }.First(r => r.IsChecked == true).Tag);
 
-    static bool EnBoton(System.Windows.Input.MouseButtonEventArgs e)
+    // Un botón de adentro de la tarjeta, o la barra para bajar por la lista.
+    static bool EnBoton(MouseButtonEventArgs e)
     {
         for (var d = e.OriginalSource as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
-            if (d is Button b) return b.Name != "tarjeta";
+            if (d is ButtonBase or Thumb) return d is not Button { Name: "tarjeta" };
         return false;
     }
 
@@ -155,15 +185,19 @@ public partial class Ventana : Window
         catch { } // recordar el tamaño es un extra
 
         working = true;
-        Trabajo(cancelable: true);
+        // Soltar un PDF con la pregunta del Ghostscript viejo a la vista es dejarla pasar. No se contesta «ahora no»: la
+        // respuesta llega un momento después y, si el PDF ya pesaba menos, volvía a poner «Tira tus PDF aquí» encima.
+        respuesta = null;
         var results = new List<(string file, Hecho hecho)>();
         try
         {
             foreach (var file in files)
             {
-                var hecho = await CompressOne(file, maxBytes, files.Length > 1 ? $"{results.Count + 1} de {files.Length}: " : "");
+                // Al cancelar, los que faltaban también se cuentan como cancelados.
+                var hecho = results.LastOrDefault().hecho is { Cancelled: true } cancelado
+                    ? cancelado
+                    : await CompressOne(file, maxBytes, files.Length > 1 ? $"{results.Count + 1} de {files.Length}: " : "");
                 results.Add((file, hecho));
-                if (hecho.Cancelled) break;
             }
         }
         finally
@@ -171,29 +205,31 @@ public partial class Ventana : Window
             working = false;
         }
 
-        var done = results.Where(r => r.hecho.Output is not null).ToList();
-        var problem = results.FirstOrDefault(r => r.hecho.Output is null);
-        // El resultado reemplaza la línea «original: ...» y sigue en rojo.
-        Poner(titulo, files.Length == 1 ? Path.GetFileName(files[0]) : $"{files.Length} PDF");
-        titulo.ToolTip = files.Length == 1 ? files[0] : null;
-        Rojo(true);
-        if (files.Length == 1 && results[0].hecho is { Output: not null } h)
+        var listos = results.Where(r => r.hecho.Output is not null).ToList();
+        // Se cuentan todos los que quedaron igual: primero los que fallaron, después los que no hacía falta tocar.
+        var iguales = results.Where(r => r.hecho.Output is null).OrderBy(r => r.hecho.Leve).ToList();
+        var fallo = iguales.Any(r => !r.hecho.Leve);
+        if (files.Length > 1)
         {
+            Decir($"{files.Length} PDF", $"{listos.Count} de {files.Length} achicados", rojo: listos.Count > 0 || fallo, resultado: true,
+                iguales.Select(r => Fila(Path.GetFileName(r.file), r.hecho.Corto, r.hecho.Message)));
+        }
+        else if (results[0].hecho is { Output: not null } h)
+        {
+            Decir(Path.GetFileName(files[0]), Ahorro(h.Original, h.Original), rojo: true, resultado: true, h.Notas.Select(Nota));
             // El tamaño nuevo rueda desde el original hasta donde quedó.
-            Resorte.Animar((bajada, "tamaño"), h.Final, v => bajada.Text = Ahorro(h.Original, (long)v, h.Note),
-                desde: h.Original, rigidez: 60);
+            Resorte.Animar((bajada, "tamaño"), h.Final, v => bajada.Text = Ahorro(h.Original, (long)v), desde: h.Original, rigidez: 60);
         }
         else
         {
-            Poner(bajada, files.Length == 1
-                ? results[0].hecho.Message
-                : $"{done.Count} de {files.Length} achicados" + (problem.file is null ? "" : $"\n{Path.GetFileName(problem.file)}: {problem.hecho.Message}"));
+            Decir(Path.GetFileName(files[0]), results[0].hecho.Message, rojo: fallo);
         }
+        titulo.ToolTip = files.Length == 1 ? files[0] : null;
 
-        if (done.Count > 0)
+        if (listos.Count > 0)
         {
-            salida = done[^1].hecho.Output;
-            Listo();
+            salida = listos[^1].hecho.Output;
+            Zona(mostrar);
             // Un último apretón, a fondo. Ahí la prensa suelta con un rebote, el fajo queda finito y el PDF sale.
             Prensa(1, rigidez: 1600, alLlegar: () =>
             {
@@ -205,11 +241,16 @@ public partial class Ventana : Window
         else
         {
             Reposo(conBajada: true);
-            if (!results.Any(r => r.hecho.Cancelled)) Sacudir();
+            if (fallo) Sacudir();
         }
     }
 
-    sealed record Hecho(string? Output, string Message, bool Cancelled = false, long Original = 0, long Final = 0, string Note = "");
+    // Corto es la razón para la lista, cuando son varios. Leve es lo que quedó igual sin que nada fallara (ya pesaba menos,
+    // lo canceló, no quiso tocar uno firmado): va sin rojo y sin sacudida, que son para los errores.
+    sealed record Hecho(string? Output, string Message, string Corto = "", bool Leve = false, bool Cancelled = false, long Original = 0, long Final = 0)
+    {
+        public List<string> Notas { get; } = [];
+    }
 
     async Task<Hecho> CompressOne(string input, long? maxBytes, string label)
     {
@@ -224,40 +265,42 @@ public partial class Ventana : Window
         try
         {
             var original = new FileInfo(input).Length;
-            Poner(titulo, $"{label}{Path.GetFileName(input)}");
+            var nombre = $"{label}{Path.GetFileName(input)}";
+            static string Original(long v) => $"original: {FormatSize(v)}";
+            Decir(nombre, Original(original));
             titulo.ToolTip = input;
-            Rojo(false);
             // Una cifra importante sube desde cero; al terminar, la misma sigue rodando hasta el resultado.
-            Resorte.Animar((bajada, "tamaño"), original, v => bajada.Text = $"original: {FormatSize((long)v)}", desde: 0, rigidez: 120);
+            Resorte.Animar((bajada, "tamaño"), original, v => bajada.Text = Original((long)v), desde: 0, rigidez: 120);
+            if (original <= maxBytes) return new(null, "Ya pesa menos de lo que necesitas", "ya pesa menos", Leve: true);
             estado.Text = "";
+            Trabajo(cancelable: true);
             Progreso(0);
-            if (original <= maxBytes) return new(null, "Ya pesa menos de lo que necesitas");
-            if (Compressor.HasSignature(input) && MessageBox.Show(
-                    this,
-                    $"«{Path.GetFileName(input)}» tiene firma digital. Si lo achicas, la firma deja de ser válida.\n\n¿Achicarlo igual?",
-                    "PDF firmado",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                return new(null, "No lo toqué porque tiene firma digital");
+            if (Compressor.HasSignature(input))
+            {
+                if (!await Preguntar(nombre, "Tiene firma digital. Si lo achicas, la firma deja de ser válida.", "achicarlo igual", "no tocarlo"))
+                    return new(null, "No lo toqué porque tiene firma digital", "tiene firma digital", Leve: true);
+                Decir(nombre, Original(original));
+                Trabajo(cancelable: true);
+            }
 
             var best = maxBytes is long max
                 ? await compressor.ToTarget(input, max)
                 : await compressor.Manual(input, ManualPpi, gray.IsChecked == true);
-            if (best is null) return new(null, $"No entra ni a {Compressor.MinPpi} PPI en gris: sube el tamaño máximo");
-            if (best.Size >= original) return new(null, "Ya estaba bien comprimido: no lo toqué");
+            if (best is null) return new(null, $"No entra ni a {Compressor.MinPpi} PPI en gris: sube el tamaño máximo", "no entra ni en gris");
+            if (best.Size >= original) return new(null, "Ya estaba bien comprimido: no lo toqué", "ya estaba comprimido", Leve: true);
 
-            var output = Save(best, input);
-            var note = (maxBytes is not null && best.Gray ? ", en gris" : "") +
-                       (best.Ppi < 75 ? "\ncalidad baja: si puedes, sube el tamaño" : "");
-            return new(output, Ahorro(original, best.Size, note), Original: original, Final: best.Size, Note: note);
+            var hecho = new Hecho(Save(best, input), "", Original: original, Final: best.Size);
+            if (maxBytes is not null && best.Gray) hecho.Notas.Add("en gris");
+            if (best.Ppi < 75) hecho.Notas.Add("calidad baja: si puedes, sube el tamaño");
+            return hecho;
         }
         catch (OperationCanceledException)
         {
-            return new(null, "cancelado", Cancelled: true);
+            return new(null, "cancelado", "cancelado", Leve: true, Cancelled: true);
         }
         catch (Exception ex)
         {
-            return new(null, ex.Message);
+            return new(null, ex.Message, (ex as CompressException)?.Corto ?? "no se pudo achicar");
         }
         finally
         {
@@ -266,8 +309,8 @@ public partial class Ventana : Window
         }
     }
 
-    static string Ahorro(long original, long size, string note) =>
-        $"{FormatSize(original)} → {FormatSize(size)} (-{100 - size * 100 / original}%){note}";
+    static string Ahorro(long original, long size) =>
+        $"{FormatSize(original)} → {FormatSize(size)} (-{100 - size * 100 / original}%)";
 
     // Junto al original; si esa carpeta no deja escribir (adjuntos, red), en Documentos.
     static string Save(Attempt best, string input)
@@ -297,10 +340,11 @@ public partial class Ventana : Window
     void UpdateModeUi()
     {
         var smart = target.Text.Trim().Length > 0 && target.Text.Trim() != "0";
-        // Con un tamaño escrito manda el modo inteligente: el manual se apaga, despacio.
-        manual.IsEnabled = !smart;
-        // Con 0,5 encima del gris de Windows no se leía en modo oscuro: Primero, que se lea.
-        Opacidad(manual, smart ? 0.75 : 1);
+        // Con un tamaño escrito manda el modo inteligente, y el manual espera.
+        espera = smart;
+        Atenuar();
+        manual.Cursor = smart ? Cursors.Hand : null;
+        manual.ToolTip = smart ? "Haz clic para usar el modo manual" : null;
         targetLabel.SetResourceReference(TextBlock.ForegroundProperty, smart ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
         megabytes.SetResourceReference(TextBlock.ForegroundProperty, smart ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
 
@@ -311,6 +355,25 @@ public partial class Ventana : Window
         borrar.IsHitTestVisible = hay;
         Resorte.Animar((borrar, "escala"), hay ? 1 : 0.4, v => borrarEscala.ScaleX = borrarEscala.ScaleY = v, rigidez: 420, rebote: hay ? 0.4 : 0);
         Opacidad(borrar, hay ? 1 : 0);
+    }
+
+    // En espera se atenúa y pierde el azul, que lo hacía parecer prendido, pero se tiene que poder leer: con el gris que usa
+    // Windows para lo deshabilitado daba 1,9:1 en modo claro, y así da 5. Al pasar por encima se aclara: avisa que se toca.
+    void Atenuar()
+    {
+        Opacidad(manual, !espera ? 1 : manual.IsMouseOver ? 0.85 : 0.65);
+        foreach (var clave in new[] { "RadioButtonOuterEllipseCheckedFill", "RadioButtonOuterEllipseCheckedStroke",
+                     "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked" })
+        {
+            if (espera && TryFindResource("TextFillColorSecondaryBrush") is { } gris) manual.Resources[clave] = gris;
+            else manual.Resources.Remove(clave);
+        }
+    }
+
+    // El tamaño se va a su cruz, igual que si la hubieran tocado, y el modo manual queda con lo que se eligió.
+    void PrenderManual()
+    {
+        if (espera) Borrar(enfocar: false);
     }
 
     // Los atajos no saltan al número: lo hacen rodar desde el que había.
@@ -327,10 +390,8 @@ public partial class Ventana : Window
     {
         if (!conBajada)
         {
-            Poner(titulo, gs is null && updateOffered ? "Ghostscript no está instalado" : "Tira tus PDF aquí");
+            Decir("Tira tus PDF aquí", "o haz clic para buscar");
             titulo.ToolTip = null;
-            Rojo(false);
-            Poner(bajada, "o haz clic para buscar");
         }
         Zona(null);
         if (IsLoaded) Prensa(0, rebote: 0.4); // antes de mostrarse, no: la primera vez suelta en ContentRendered
@@ -338,34 +399,141 @@ public partial class Ventana : Window
 
     void Trabajo(bool cancelable)
     {
+        cancelar.IsEnabled = true;
         cancelar.Visibility = cancelable ? Visibility.Visible : Visibility.Collapsed;
         estado.Margin = new(0, 0, cancelable ? 96 : 0, 0);
         Zona(trabajo);
     }
 
-    void Listo() => Zona(mostrar);
+    // Pregunta adentro de la tarjeta y espera la respuesta. Antes salía un cartel de Windows encima, que tapaba la prensa.
+    Task<bool> Preguntar(string que, string texto, string si, string? no, bool error = false)
+    {
+        respuesta = new();
+        Decir(que, texto, rojo: error);
+        aceptar.Content = si;
+        rechazar.Content = no;
+        rechazar.Visibility = no is null ? Visibility.Collapsed : Visibility.Visible;
+        rechazar.IsCancel = !error; // Esc dice que no. En un error, el segundo botón abre una página: no es un «no».
+        AutomationProperties.SetHelpText(aceptar, $"{que}. {texto}"); // el lector de pantalla lee lo que tiene el foco
+        Zona(pregunta);
+        aceptar.Focus();
+        // Si está en otra ventana, el botón de la barra de tareas titila, como hacía el cartel.
+        if (!IsActive) Activate();
+        return respuesta.Task;
+    }
 
-    // La zona de abajo muestra una sola cosa. Lo que llega entra subiendo; lo que se va se funde, y el
-    // contenido sube o baja para hacerle lugar.
+    void Contestar(bool v)
+    {
+        var r = respuesta;
+        respuesta = null; // antes de avisar: lo que sigue puede ser otra pregunta
+        r?.SetResult(v);
+    }
+
+    // La zona de abajo muestra una sola cosa. Lo que llega entra subiendo; lo que se va se funde rápido, así no se leen los
+    // dos juntos, y el contenido sube o baja para hacerle lugar.
     void Zona(FrameworkElement? que)
     {
-        foreach (var el in new FrameworkElement[] { trabajo, mostrar })
+        // Mientras pregunta, la tarjeta deja de ser un botón: se contesta con los de adentro.
+        tarjeta.Focusable = que != pregunta;
+        tarjeta.Cursor = que == pregunta ? Cursors.Arrow : Cursors.Hand;
+        Levantar();
+
+        foreach (var el in new FrameworkElement[] { trabajo, mostrar, pregunta })
         {
             if (el == que)
             {
-                if (el.Visibility == Visibility.Visible && el.Opacity > 0.5) continue;
+                // Se compara con lo que hay, y no con si se ve: con dos PDF firmados seguidos, la segunda pregunta llegaba
+                // cuando la primera recién empezaba a irse, y se iba con ella.
+                if (el == abajo) continue;
                 el.Visibility = Visibility.Visible;
                 var corrida = el == mostrar ? mostrarCorrida : el.RenderTransform as TranslateTransform ?? (TranslateTransform)(el.RenderTransform = new TranslateTransform());
-                Aparecer(el, corrida, desdeY: 12);
+                if (el == mostrar && abajo == trabajo && !Resorte.Quieto) DeLaBarra();
+                else Aparecer(el, corrida, desdeY: 12);
             }
             else if (el.Visibility == Visibility.Visible)
             {
                 var ese = el;
-                Opacidad(ese, 0, alTerminar: () => { if (ese.Opacity < 0.01) ese.Visibility = Visibility.Collapsed; });
+                if (ese == mostrar)
+                {
+                    Resorte.Olvidar((forma, "t")); // si todavía se estaba formando
+                    forma.Visibility = Visibility.Collapsed;
+                }
+                Opacidad(ese, 0, alTerminar: () => { if (ese.Opacity < 0.01) ese.Visibility = Visibility.Collapsed; }, rigidez: 900);
             }
         }
+        abajo = que;
         var y = que is null ? (zona.Height + zona.Margin.Top) / 2 : 0;
         Resorte.Animar((contenido, "y"), y, v => contenidoCorrida.Y = v, rigidez: 240, rebote: 0.12);
+    }
+
+    // La barra se convierte en el botón: el azul sale de donde quedó, viaja al centro y crece hasta serlo. Cambia el tamaño de
+    // verdad, porque con una escala se deformarían las esquinas.
+    void DeLaBarra()
+    {
+        Resorte.Olvidar((mostrar, "opacidad"));
+        mostrar.Opacity = 0;
+        mostrarCorrida.Y = 0;
+        zona.UpdateLayout(); // recién se hizo visible: sin esto todavía mide cero
+        var de = progreso.TransformToAncestor(zona).TransformBounds(new Rect(1, 1, Math.Max(0, progreso.ActualWidth - 2) * progreso.Value / 100, 2));
+        var a = mostrar.TransformToAncestor(zona).TransformBounds(new Rect(mostrar.RenderSize));
+        Resorte.Olvidar((progreso, "valor"));
+        progreso.Value = 0; // el azul ya no está en la barra: es el que viaja
+        forma.Visibility = Visibility.Visible;
+        Resorte.Animar((forma, "t"), 1, t =>
+        {
+            forma.Width = Math.Max(0, de.Width + (a.Width - de.Width) * t);
+            forma.Height = Math.Max(0, de.Height + (a.Height - de.Height) * t);
+            formaCorrida.X = de.X + (a.X - de.X) * t;
+            formaCorrida.Y = de.Y + (a.Y - de.Y) * t;
+            mostrar.Opacity = Math.Clamp((t - 0.6) / 0.3, 0, 1);
+        }, desde: 0, rigidez: 220, rebote: 0.15, alLlegar: () => forma.Visibility = Visibility.Collapsed);
+    }
+
+    // Los dos renglones de la tarjeta, y lo que haya para contar abajo. Manda el de arriba. Cuando hay un resultado manda él:
+    // el nombre se achica y el número crece en su lugar.
+    void Decir(string arriba, string abajo, bool rojo = false, bool resultado = false, IEnumerable<UIElement>? detalles = null)
+    {
+        titulo.SetResourceReference(TextBlock.ForegroundProperty, resultado ? "TextFillColorSecondaryBrush" : "TextFillColorPrimaryBrush");
+        Rojo(rojo);
+        bajada.FontWeight = resultado ? FontWeights.SemiBold : FontWeights.Normal;
+        Poner(titulo, arriba, resultado ? 13 : 18);
+        Poner(bajada, abajo, resultado ? 20 : 13, entra: !resultado);
+        Detalle(detalles ?? []);
+    }
+
+    void Detalle(IEnumerable<UIElement> que)
+    {
+        var nuevas = que.ToList();
+        var hay = nuevas.Count > 0;
+        if (hay)
+        {
+            filas.Children.Clear();
+            foreach (var f in nuevas) filas.Children.Add(f);
+            detalle.ScrollToTop();
+        }
+        detalle.Focusable = nuevas.Count > 2; // para bajar con las flechas cuando no entran todas
+        filas.Measure(new Size(contenido.ActualWidth, double.PositiveInfinity));
+        Opacidad(detalle, hay ? 1 : 0);
+        Resorte.Animar((detalle, "alto"), hay ? Math.Min(46, filas.DesiredSize.Height) : 0, v => detalle.Height = Math.Max(0, v),
+            desde: detalle.ActualHeight, rigidez: 260, alLlegar: () => { if (!hay) filas.Children.Clear(); });
+    }
+
+    // Un PDF que quedó igual. El nombre se corta si no entra; la razón, nunca. El mensaje entero sale al pasar por encima.
+    static UIElement Fila(string nombre, string razon, string entero)
+    {
+        var derecha = new TextBlock { Text = razon, Margin = new(12, 0, 0, 0) };
+        derecha.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        DockPanel.SetDock(derecha, Dock.Right);
+        var izquierda = new TextBlock { Text = nombre, TextTrimming = TextTrimming.CharacterEllipsis };
+        izquierda.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        return new DockPanel { Children = { derecha, izquierda }, ToolTip = $"{nombre}\n{entero}" };
+    }
+
+    static UIElement Nota(string texto)
+    {
+        var t = new TextBlock { Text = texto, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        return t;
     }
 
     void Rojo(bool si) =>
@@ -395,10 +563,11 @@ public partial class Ventana : Window
     // Un problema sacude la tarjeta y lo dice en rojo: un rebote corto que dice «esto no».
     void Problema(string texto)
     {
-        Poner(titulo, "Tira tus PDF aquí");
-        Rojo(true);
-        Poner(bajada, texto);
-        Reposo(conBajada: true);
+        if (respuesta is null) // con una pregunta a la vista, alcanza con la sacudida: la pregunta se queda
+        {
+            Decir("Tira tus PDF aquí", texto, rojo: true);
+            Reposo(conBajada: true);
+        }
         Sacudir();
     }
 
@@ -411,15 +580,19 @@ public partial class Ventana : Window
         if (sirve) Anticipar(true);
     }
 
-    // Con archivos encima la tarjeta se levanta, el borde se vuelve continuo y la prensa se asoma. Si se van
+    // Con archivos encima la tarjeta se levanta, los puntos del borde crecen hasta tocarse y la prensa se asoma. Si se van
     // sin soltar, todo vuelve a su lugar.
     void Anticipar(bool si)
     {
         if (si == anticipando) return;
         anticipando = si;
         Levantar();
-        borde.StrokeDashArray = si ? null : new DoubleCollection([4, 3]);
-        borde.SetResourceReference(Formas.Shape.StrokeProperty, si ? "AccentFillColorDefaultBrush" : "ControlStrongStrokeColorDefaultBrush");
+        Resorte.Animar((borde, "hueco"), si ? 0 : 3, v =>
+        {
+            var hueco = Math.Clamp(v, 0, 7);
+            borde.StrokeDashArray = bordeVivo.StrokeDashArray = hueco < 0.02 ? null : new DoubleCollection([7 - hueco, hueco]);
+        }, rigidez: 300, reposo: 3);
+        Opacidad(bordeVivo, si ? 1 : 0);
         Resorte.Animar((icono, "escala"), si ? 1.1 : 1, v => iconoEscala.ScaleY = v, rigidez: 420, rebote: 0.3, reposo: 1);
         Resorte.Animar((icono, "altura"), si ? -8 : 0, v =>
         {
@@ -438,7 +611,7 @@ public partial class Ventana : Window
     // Cuanto más se levanta la tarjeta, más sombra proyecta: con archivos encima, más que con el puntero.
     void Levantar()
     {
-        Escalar(anticipando ? 1.02 : encima ? 1.01 : 1);
+        Escalar(anticipando ? 1.02 : encima && respuesta is null ? 1.01 : 1);
     }
 
     void Escalar(double v) =>
@@ -452,6 +625,28 @@ public partial class Ventana : Window
             sombra.Opacity = 0.06 + 0.16 * n;
         }, rigidez: 500, rebote: 0.2);
 
+    // Los botones de Windows solo cambian de tono. Estos además se acercan un punto al pasar y se hunden al apretar, con el
+    // mouse o con el teclado. Se mueve lo de adentro: el RenderTransform del botón lo usan el latido y la entrada.
+    static void Vivo(Button b)
+    {
+        void Mover(object? s, EventArgs e)
+        {
+            if (Resorte.Quieto || VisualTreeHelper.GetChildrenCount(b) == 0) return;
+            var cuerpo = (FrameworkElement)VisualTreeHelper.GetChild(b, 0);
+            if (cuerpo.RenderTransform is not TransformGroup g)
+            {
+                cuerpo.RenderTransformOrigin = new(0.5, 0.5);
+                cuerpo.RenderTransform = g = new TransformGroup { Children = { new ScaleTransform(), new TranslateTransform() } };
+            }
+            var (escala, corrida) = ((ScaleTransform)g.Children[0], (TranslateTransform)g.Children[1]);
+            Resorte.Animar((b, "hunde"), b.IsPressed ? 0.97 : 1, v => escala.ScaleX = escala.ScaleY = v, rigidez: 700, rebote: 0.3, reposo: 1);
+            Resorte.Animar((b, "sube"), b.IsMouseOver && !b.IsPressed ? -1 : 0, v => corrida.Y = v, rigidez: 700, rebote: 0.3, reposo: 0);
+        }
+        b.MouseEnter += Mover;
+        b.MouseLeave += Mover;
+        DependencyPropertyDescriptor.FromProperty(ButtonBase.IsPressedProperty, typeof(Button)).AddValueChanged(b, Mover);
+    }
+
     static void Pulsar(UIElement el, ScaleTransform escala, double v) =>
         Resorte.Animar((el, "pulso"), v, x => escala.ScaleX = escala.ScaleY = x, rigidez: 500, rebote: 0.3, reposo: 1);
 
@@ -463,14 +658,44 @@ public partial class Ventana : Window
         return suelto.DesiredSize.Width > t.ActualWidth;
     }
 
-    // Los textos de la tarjeta no cambian de golpe: el nuevo aparece subiendo un poco sobre el anterior.
-    static void Poner(TextBlock t, string texto)
+    // Los textos de la tarjeta no cambian de golpe: el nuevo aparece subiendo un poco sobre el anterior, y el renglón cambia
+    // de tamaño y de alto de a poco. Sin eso, con cada renglón de más la prensa pegaba un salto.
+    void Poner(TextBlock t, string texto, double letra, bool entra = true)
     {
         Resorte.Olvidar((t, "tamaño")); // si estaba rodando un número, este texto lo reemplaza
-        if (t.Text == texto) return;
+        var (alto, antes, cambia) = (t.ActualHeight, t.FontSize, t.Text != texto);
         t.Text = texto;
-        var corrida = t.RenderTransform as TranslateTransform ?? (TranslateTransform)(t.RenderTransform = new TranslateTransform());
-        Aparecer(t, corrida, desdeY: 6);
+        t.FontSize = letra;
+        if (alto > 0)
+        {
+            Resorte.Animar((t, "alto"), Repartir(t, contenido.ActualWidth), v => t.Height = Math.Max(0, v), desde: alto, rigidez: 260, rebote: 0.1);
+            // Un texto que entra ya viene con su tamaño: uno de cuatro renglones, con la letra grande del anterior, no entraba.
+            Resorte.Animar((t, "letra"), letra, v => t.FontSize = v, desde: cambia && entra ? letra : antes, rigidez: 260, rebote: 0.1);
+        }
+        if (cambia && entra) Aparecer(t, (TranslateTransform)t.RenderTransform, desdeY: 6);
+    }
+
+    // Devuelve el alto que pide el texto. Si va en varios renglones, además los empareja, con el ancho más angosto que no
+    // agrega otro: WPF llena los primeros y deja una palabra sola en el último.
+    static double Repartir(TextBlock t, double ancho)
+    {
+        double Alto(double maximo)
+        {
+            t.MaxWidth = maximo;
+            t.Measure(new Size(ancho, double.PositiveInfinity));
+            return t.DesiredSize.Height - t.Margin.Top;
+        }
+        t.Height = double.NaN;
+        var alto = Alto(double.PositiveInfinity);
+        if (alto < 2 * t.FontSize) return alto; // uno solo: sin límite, porque el número que rueda cambia de largo
+        var (entra, no) = (ancho, ancho / 2);
+        while (entra - no > 2)
+        {
+            var medio = (entra + no) / 2;
+            if (Alto(medio) > alto) no = medio;
+            else entra = medio;
+        }
+        return Alto(entra);
     }
 
     // El PDF achicado sale de la prensa y vuela a «mostrar ahora», que late al recibirlo.
@@ -520,13 +745,14 @@ public partial class Ventana : Window
 
     // Lo que se borra va a parar a la cruz que se tocó: el número viaja hasta ella achicándose, y recién
     // entonces la cruz se va.
-    void Borrar()
+    void Borrar(bool enfocar = true)
     {
+        Resorte.Olvidar((target, "mb")); // un atajo recién tocado sigue rodando, y volvería a escribir el número
         var texto = target.Text;
         // Antes de vaciar el campo: si no, UpdateModeUi saca la cruz antes de que llegue el número.
         borrando = texto.Length > 0 && !Resorte.Quieto;
         target.Clear();
-        target.Focus();
+        if (enfocar) target.Focus();
         if (!borrando) return;
         var numero = new TextBlock { Text = texto, FontSize = target.FontSize, FontFamily = target.FontFamily };
         numero.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
@@ -564,7 +790,7 @@ public partial class Ventana : Window
 
     // ---- Ghostscript ----
 
-    // true si hay un Ghostscript para usar. Si falta o es una versión vieja, ofrece instalar el oficial.
+    // true si hay un Ghostscript para usar. Si falta o es una versión vieja, pide en la tarjeta instalar el oficial.
     async Task<bool> EnsureGhostscript()
     {
         gs ??= Ghostscript.Find();
@@ -572,39 +798,65 @@ public partial class Ventana : Window
         if (gs is not null && (updateOffered || version is null || version >= Ghostscript.MinSafe)) return true;
 
         updateOffered = true;
-        if (gs is null) Reposo();
-        var question = gs is null
-            ? "Para usar Achicar PDF necesitamos descargar un componente llamado Ghostscript.\n\nWindows te pedirá permiso: aprieta Sí. Después se abre el instalador de Ghostscript: avanza con Siguiente hasta el final.\n\nEsto se hace solo una vez."
-            : $"Tu Ghostscript {version} es una versión vieja con fallas de seguridad conocidas.\n\n¿Instalamos la versión nueva? Windows te pedirá permiso y se abrirá el instalador de Ghostscript: avanza con Siguiente hasta el final.";
-        if (MessageBox.Show(this, question, "Ghostscript", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
-            return gs is not null;
+        const string Pasos = "Windows te pedirá permiso: aprieta Sí, y avanza con Siguiente hasta el final.";
+        var instalar = gs is null
+            ? await Preguntar("Falta un paso", $"Instalar Ghostscript, que es el que achica los PDF. {Pasos}", "instalar Ghostscript", null)
+            : await Preguntar("Tu Ghostscript es viejo", $"La versión {version} tiene fallas de seguridad conocidas. {Pasos}", "instalar la nueva", "ahora no");
+        while (instalar)
+        {
+            working = true; // hasta que termine, ni otro clic en la tarjeta ni un reinicio por la actualización
+            // Los pasos quedan a la vista mientras baja: el permiso de Windows recién aparece un rato después.
+            Trabajo(cancelable: false);
+            var fallo = await InstalarGhostscript();
+            working = false;
+            if (fallo is null) break;
+            if (gs is null)
+            {
+                while (!await Preguntar("Instalación incompleta", fallo, "probar de nuevo", "descarga oficial", error: true)) DescargaOficial();
+                gs = Ghostscript.Find(); // pudo instalarlo a mano, desde la página
+                instalar = gs is null;
+            }
+            else
+            {
+                if (await Preguntar("Instalación incompleta", fallo, "descarga oficial", "ahora no", error: true)) DescargaOficial();
+                break;
+            }
+        }
+        Reposo();
+        return true;
+    }
 
-        Trabajo(cancelable: false);
-        estado.Text = "buscando instalador...";
+    static void DescargaOficial() => Process.Start(new ProcessStartInfo(GhostscriptPage) { UseShellExecute = true });
+
+    // null si quedó instalado; si no, qué pasó.
+    async Task<string?> InstalarGhostscript()
+    {
+        estado.Text = "buscando el instalador…";
         Progreso(0);
         string? installer = null;
         try
         {
-            var asset = await GetGhostscriptInstaller();
-            if (asset is null) return InstallFailed("No encontré un instalador compatible.");
+            if (await GetGhostscriptInstaller() is not { } asset) return "No encontré un instalador compatible.";
 
-            estado.Text = asset.Value.note;
-            installer = await DownloadFile(asset.Value.url, asset.Value.name);
+            estado.Text = asset.note;
+            installer = await DownloadFile(asset.url, asset.name);
             if (!Authenticode.IsSignedBy(installer, "Artifex"))
-                return InstallFailed("El instalador descargado no tiene una firma digital válida de Artifex, así que no lo ejecuté.");
+                return "El instalador descargado no tiene una firma digital válida de Artifex, así que no lo ejecuté.";
 
-            estado.Text = "instalando Ghostscript...";
-            if (!await RunInstaller(installer)) return InstallFailed("No se pudo ejecutar el instalador.");
+            estado.Text = "instalando Ghostscript…";
+            if (!await RunInstaller(installer)) return "No se pudo ejecutar el instalador.";
 
-            gs = Ghostscript.Find();
-            if (gs is null) return InstallFailed("La instalación terminó, pero no encontré Ghostscript.");
-            updateOffered = false;
-            Reposo();
-            return true;
+            if (Ghostscript.Find() is not { } nuevo) return "La instalación terminó, pero no encontré Ghostscript.";
+            gs = nuevo;
+            return null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or HttpIOException or TaskCanceledException)
+        {
+            return "No pude descargarlo: revisa tu conexión a internet.";
         }
         catch (Exception ex)
         {
-            return InstallFailed(ex.Message);
+            return ex.Message;
         }
         finally
         {
@@ -637,8 +889,8 @@ public partial class Ventana : Window
         if (asset is null) return null;
 
         var note = arch == Architecture.Arm64 && !asset.Name.Contains("arm", StringComparison.OrdinalIgnoreCase)
-            ? "descargando x64 para Windows ARM..."
-            : $"descargando {asset.Name}...";
+            ? "descargando x64 para Windows ARM…"
+            : $"descargando {asset.Name}…";
         return (asset.Url, asset.Name, note);
     }
 
@@ -686,20 +938,6 @@ public partial class Ventana : Window
         {
             return false;
         }
-    }
-
-    // Devuelve si igual queda un Ghostscript usable (el viejo, cuando falló una actualización).
-    bool InstallFailed(string message)
-    {
-        Reposo();
-        if (gs is null)
-        {
-            Rojo(true);
-            Poner(bajada, "instalación incompleta");
-        }
-        if (MessageBox.Show(this, $"{message}\n\n¿Quieres abrir la descarga oficial?", "Ghostscript", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
-            Process.Start(new ProcessStartInfo(GhostscriptPage) { UseShellExecute = true });
-        return gs is not null;
     }
 
     // ---- La flecha de actualizar ----
@@ -779,6 +1017,7 @@ public partial class Ventana : Window
     void Estirar()
     {
         AutomationProperties.SetName(actualizar, "Reiniciar para actualizar");
+        actualizarTexto.Visibility = Visibility.Visible; // hasta acá no: transparente, un lector de pantalla lo leía igual
         actualizarTexto.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Resorte.Animar((actualizarCaja, "ancho"), actualizarTexto.DesiredSize.Width, v => actualizarCaja.Width = v, desde: 32, rigidez: 260, rebote: 0.15);
         Opacidad(actualizarAcento, 1);
@@ -849,17 +1088,18 @@ public partial class Ventana : Window
     // ---- Movimiento ----
 
     // Lo que no viene de ningún lado entra con lo que lo trae: sube o baja un poco mientras aparece.
-    static void Aparecer(FrameworkElement el, TranslateTransform corrida, double desdeY)
+    void Aparecer(FrameworkElement el, TranslateTransform corrida, double desdeY)
     {
         corrida.Y = Resorte.Quieto ? 0 : desdeY;
         Opacidad(el, 1, desde: 0);
         Resorte.Animar((el, "y"), 0, v => corrida.Y = v, desde: desdeY, rigidez: 260, rebote: 0.2);
     }
 
-    // Con «Efectos de animación» apagado, lo que entra o sale se funde en vez de deslizarse.
-    static void Opacidad(UIElement el, double destino, double? desde = null, Action? alTerminar = null)
+    // Con «Efectos de animación» apagado, lo que entra o sale se funde en vez de deslizarse. Antes de mostrarse la ventana
+    // no se funde nada: al abrir, cada cosa ya está como quedó.
+    void Opacidad(UIElement el, double destino, double? desde = null, Action? alTerminar = null, double rigidez = 240)
     {
-        if (Resorte.Quieto)
+        if (Resorte.Quieto && IsLoaded)
         {
             var a = new DoubleAnimation(destino, TimeSpan.FromMilliseconds(160));
             if (desde is double d) a.From = d;
@@ -868,7 +1108,8 @@ public partial class Ventana : Window
             return;
         }
         el.BeginAnimation(OpacityProperty, null);
-        Resorte.Animar((el, "opacidad"), destino, v => el.Opacity = Math.Clamp(v, 0, 1), desde: desde, rigidez: 240, alLlegar: alTerminar);
+        Resorte.Animar((el, "opacidad"), destino, v => el.Opacity = Math.Clamp(v, 0, 1), desde: desde, rigidez: rigidez, alLlegar: alTerminar,
+            reposo: IsLoaded ? el.Opacity : null);
     }
 
     static void Luego(int ms, Action accion)
