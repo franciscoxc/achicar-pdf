@@ -10,7 +10,7 @@ Achicar PDF es una app simple para Windows que reduce PDFs escaneados usando
 Ghostscript. Está pensada para tirar un PDF, decir cuánto puede pesar como
 máximo y guardar el resultado en la misma carpeta del original.
 
-**[⬇ Descargar Achicar PDF 1.3.3 para Windows x64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.3.3/Achicar.PDF.x64.exe)** · [ARM64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.3.3/Achicar.PDF.arm.exe) · [Página de la app en franxc.com](https://franxc.com/achicar-pdf/)
+**[⬇ Descargar Achicar PDF 1.4 para Windows x64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.4/Achicar.PDF.x64.exe)** · [ARM64](https://github.com/franciscoxc/achicar-pdf/releases/download/v1.4/Achicar.PDF.arm.exe) · [Página de la app en franxc.com](https://franxc.com/achicar-pdf/)
 
 <img src="assets/achicar-pdf-screenshot.png" alt="Achicar PDF con el diseño de Windows 11, listo para recibir un PDF, con tamaño máximo de 10 MB" width="300">
 <img src="assets/achicar-pdf-resultado.png" alt="Achicar PDF después de achicar un escaneo de 4,7 MB a 973 KB, con el botón mostrar ahora" width="300">
@@ -38,14 +38,17 @@ escribir (como Archivos de programa), abre la página de descarga.
 
 1. Abre `Achicar PDF`.
 2. Si Ghostscript no está instalado (o tienes una versión vieja con fallas de
-   seguridad), la app descarga el instalador oficial de Artifex, comprueba su
-   firma digital y lo abre: Windows pide permiso y después se avanza con
-   `Siguiente` hasta el final. Artifex no permite instalarlo en silencio.
+   seguridad), la app te ofrece instalarlo. Descarga el instalador oficial de
+   Artifex, comprueba su firma digital y lo abre: Windows pide permiso y después
+   se aprieta `Next`, `I Agree`, `Install` y `Finish`. Artifex no permite
+   instalarlo en silencio.
 3. Escribe el tamaño máximo que necesitas, en MB enteros, o usa los atajos
-   `email 10` y `portal 2`. La app recuerda el último tamaño.
+   `email 10` y `portal 2`. La app recuerda el último tamaño. Si prefieres elegir
+   la calidad, toca el modo manual.
 4. Tira uno o varios PDF (o una carpeta) al recuadro, o haz clic para buscar uno.
 5. El recuadro muestra en rojo cuánto se ahorró, y `mostrar ahora` abre la
-   carpeta con el PDF achicado seleccionado.
+   carpeta con el PDF achicado seleccionado. Si tiraste varios, te dice cuáles
+   quedaron igual y por qué.
 
 También puedes arrastrar PDFs sobre el ícono del `.exe` o usar
 `Enviar a → Achicar PDF` en el menú del botón derecho del Explorador: la app
