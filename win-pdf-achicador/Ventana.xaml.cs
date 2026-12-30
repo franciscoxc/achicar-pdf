@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -70,9 +71,9 @@ public partial class Ventana : Window
         gray.Unchecked += (_, _) => { if (espera) gray.IsChecked = true; };
         manual.MouseEnter += (_, _) => Atenuar();
         manual.MouseLeave += (_, _) => Atenuar();
-        // Al arrancar los colores del tema todavía no están, y si Windows pasa de claro a oscuro, cambian.
-        Loaded += (_, _) => Atenuar();
-        Activated += (_, _) => Atenuar();
+        // Al abrir, y cuando Windows pasa de claro a oscuro: WPF no avisa, pero a la ventana le cambia el color de letra.
+        SourceInitialized += (_, _) => Tema();
+        DependencyPropertyDescriptor.FromProperty(ForegroundProperty, typeof(Window)).AddValueChanged(this, (_, _) => Tema());
 
         // Los botones de adentro de la tarjeta también avisan su clic a la tarjeta: solo cuenta el de ella.
         tarjeta.Click += async (_, e) =>
@@ -335,6 +336,30 @@ public partial class Ventana : Window
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{salida}\"") { UseShellExecute = true });
     }
 
+    // ---- Los colores ----
+
+    // Lo que hay que retocarle al tema de Windows, en claro y en oscuro.
+    void Tema()
+    {
+        // Todavía no están: al arrancar llegan un momento después.
+        if (Application.Current.TryFindResource("TextFillColorSecondaryBrush") is not SolidColorBrush { Color: var c } ||
+            Application.Current.TryFindResource("SolidBackgroundFillColorBaseBrush") is not SolidColorBrush { Color: var fondo }) return;
+
+        // WPF oscurece la barra del título solo en Windows 11: en el 10 quedaba blanca arriba de la ventana oscura.
+        var oscuro = c.R > 127 ? 1 : 0;
+        _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref oscuro, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+
+        // El gris de los textos es negro, o blanco, a medio transparentar, y WPF dibuja más claras de la cuenta las letras
+        // así: en modo claro tenía que dar 6:1 y en la pantalla daba 3,2. El mismo gris, pero opaco, sale como es.
+        byte Opaco(byte arriba, byte abajo) => (byte)((arriba * c.A + abajo * (255 - c.A)) / 255);
+        var gris = Color.FromRgb(Opaco(c.R, fondo.R), Opaco(c.G, fondo.G), Opaco(c.B, fondo.B));
+        Resources["TextFillColorSecondaryBrush"] = new SolidColorBrush(gris);
+        Atenuar();
+    }
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr ventana, int atributo, ref int valor, int largo);
+
     // ---- Los modos ----
 
     void UpdateModeUi()
@@ -361,7 +386,7 @@ public partial class Ventana : Window
     // Windows para lo deshabilitado daba 1,9:1 en modo claro, y así da 5. Al pasar por encima se aclara: avisa que se toca.
     void Atenuar()
     {
-        Opacidad(manual, !espera ? 1 : manual.IsMouseOver ? 0.85 : 0.65);
+        Opacidad(manual, !espera ? 1 : manual.IsMouseOver ? 0.85 : 0.7);
         foreach (var clave in new[] { "RadioButtonOuterEllipseCheckedFill", "RadioButtonOuterEllipseCheckedStroke",
                      "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked" })
         {
@@ -458,7 +483,9 @@ public partial class Ventana : Window
                     Resorte.Olvidar((forma, "t")); // si todavía se estaba formando
                     forma.Visibility = Visibility.Collapsed;
                 }
-                Opacidad(ese, 0, alTerminar: () => { if (ese.Opacity < 0.01) ese.Visibility = Visibility.Collapsed; }, rigidez: 900);
+                // Sin animaciones, en el acto: fundiéndose los dos a la vez, el botón se leía encima del porcentaje.
+                if (Resorte.Quieto) ese.Visibility = Visibility.Collapsed;
+                else Opacidad(ese, 0, alTerminar: () => { if (ese.Opacity < 0.01) ese.Visibility = Visibility.Collapsed; }, rigidez: 900);
             }
         }
         abajo = que;
@@ -509,6 +536,7 @@ public partial class Ventana : Window
         {
             filas.Children.Clear();
             foreach (var f in nuevas) filas.Children.Add(f);
+            filas.Margin = new(0, 4, nuevas.Count > 2 ? 14 : 0, 0); // la barra para bajar pisaba las razones
             detalle.ScrollToTop();
         }
         detalle.Focusable = nuevas.Count > 2; // para bajar con las flechas cuando no entran todas

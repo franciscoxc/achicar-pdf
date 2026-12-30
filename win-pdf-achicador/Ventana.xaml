@@ -51,7 +51,8 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="4,0,0,6"/>
             <Setter Property="VerticalAlignment" Value="Bottom"/>
-            <!-- El terciario del tema, en modo claro, da 3,3:1, y con esta letra tan chica casi no se leía. El secundario da 6. -->
+            <!-- El terciario del tema, en modo claro, da 3,3:1, y con esta letra tan chica casi no se leía. El secundario da 6,
+                 opaco como lo deja Tema() en Ventana.xaml.cs. -->
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}"/>
         </Style>
         <Style x:Key="Seccion" TargetType="Border">
@@ -108,9 +109,11 @@
                     <TextBlock x:Name="targetLabel" Text="Tamaño máximo que necesitas"
                                Foreground="{DynamicResource TextFillColorPrimaryBrush}"/>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <!-- La cruz va adentro del campo, a la derecha; el Padding le deja su lugar al número. -->
+                        <!-- La cruz va adentro del campo, a la derecha; el Padding le deja su lugar al número.
+                             Wrap, aunque tres cifras nunca bajan de renglón: sin eso el tema de Windows suma su propia cruz mientras
+                             se escribe, y al número le quedaba lugar para media cifra. -->
                         <Grid Width="78">
-                            <TextBox x:Name="target" MaxLength="3" TextAlignment="Right" Padding="8,5,30,6"
+                            <TextBox x:Name="target" MaxLength="3" TextAlignment="Right" TextWrapping="Wrap" Padding="8,5,30,6"
                                      AutomationProperties.Name="Tamaño máximo en MB"/>
                             <!-- El círculo mide 18 y se toca en 28: había que apuntarle. -->
                             <Button x:Name="borrar" Style="{StaticResource Llano}" Width="28" Height="28"
@@ -253,8 +256,8 @@
                             <TextBlock.RenderTransform><TranslateTransform/></TextBlock.RenderTransform>
                         </TextBlock>
                         <!-- Lo que falta contar del resultado: los PDF que quedaron igual y por qué. Entran dos y medio, y el
-                             cortado avisa que hay más abajo. -->
-                        <ScrollViewer x:Name="detalle" Height="0" Opacity="0" Focusable="False" VerticalScrollBarVisibility="Auto"
+                             cortado avisa que hay más abajo. IsTabStop, porque un ScrollViewer viene salteado por el tabulador. -->
+                        <ScrollViewer x:Name="detalle" Height="0" Opacity="0" Focusable="False" IsTabStop="True" VerticalScrollBarVisibility="Auto"
                                       FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}">
                             <StackPanel x:Name="filas" Margin="0,4,0,0" TextElement.FontSize="12"/>
                         </ScrollViewer>
