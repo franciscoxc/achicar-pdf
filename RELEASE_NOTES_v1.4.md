@@ -11,7 +11,7 @@ El resultado se lee de un vistazo, y la primera vez es más fácil.
 - El número se ve bien mientras lo escribes, y en modo claro los textos grises se leen mejor.
 - En modo oscuro, al abrir la app ya no se ve un destello blanco.
 - En Windows 10 con modo oscuro, la barra del título también es oscura.
-- Si el instalador de Ghostscript no termina de cerrarse, la app ya no se queda esperándolo.
+- Si el instalador de Ghostscript se traba al cerrarse, la app sigue igual. Antes se quedaba esperando o avisaba un error.
 - Con el teclado, siempre se ve en qué control estás.
 
 Los PDF salen igual que en la 1.3.3: la forma de achicar no cambió.

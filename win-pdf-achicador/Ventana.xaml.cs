@@ -914,8 +914,8 @@ public partial class Ventana : Window
             estado.Text = "instalando Ghostscript…";
             var bien = await RunInstaller(installer);
 
-            // Manda que haya quedado, y no con qué código salió el instalador: una de 150 veces se cayó al cerrarse, con todo
-            // ya instalado, y la app decía que no lo había podido ejecutar.
+            // Manda que haya quedado, y no con qué código salió el instalador: 7 de 380 veces se cayó al cerrarse, con todo ya
+            // instalado, y la app decía que no lo había podido ejecutar.
             if (Instalado() is not { } nuevo) return bien ? "La instalación terminó, pero no encontré Ghostscript." : "No se pudo ejecutar el instalador.";
             gs = nuevo;
             return null;
@@ -1003,8 +1003,8 @@ public partial class Ventana : Window
             // se abre igual (probado con 10.08 en Windows 11 ARM), así que la tarjeta dice qué botones apretar.
             var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas" });
             if (process is null) return false;
-            // ponytail-keep: esperar solo a que termine no alcanza. En una de 30 instalaciones quedó vivo después del último
-            // OK, sin ninguna ventana, y la app seguía en «instalando Ghostscript…» para siempre. Si Ghostscript ya está y el
+            // ponytail-keep: esperar solo a que termine no alcanza. En 9 de 460 instalaciones quedó vivo después del último OK,
+            // sin ninguna ventana, y la app seguía en «instalando Ghostscript…» para siempre. Si Ghostscript ya está y el
             // instalador no muestra nada por cinco segundos, terminó.
             var fin = process.WaitForExitAsync();
             for (var quieto = 0; quieto < 5 && await Task.WhenAny(fin, Task.Delay(1000)) != fin;)
