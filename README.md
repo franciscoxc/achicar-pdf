@@ -1,5 +1,18 @@
 # Achicar PDF
 
+<p align="center">
+  <a href="https://franxc.com/achicar-pdf/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="assets/achicar-pdf-prensa-quieta.png">
+      <img src="assets/achicar-pdf-prensa.webp" alt="Un fajo de hojas no entra en el buzón. Una prensa lo aprieta, y entra.">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/franciscoxc/achicar-pdf/releases/latest/download/Achicar.PDF.x64.exe"><img src="https://img.shields.io/badge/Descargar-Achicar%20PDF%20para%20Windows-0A84FF?style=for-the-badge" alt="Descargar Achicar PDF para Windows"></a>
+</p>
+
 **In English:** Achicar PDF is a free, open source PDF compressor for Windows. Once it's set up, it works offline: your files never leave your PC.
 
 Type the maximum size you need, in MB, and drop in your scanned PDFs. It finds the best quality that fits.
