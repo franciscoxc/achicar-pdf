@@ -478,14 +478,9 @@ public partial class Ventana : Window
             else if (el.Visibility == Visibility.Visible)
             {
                 var ese = el;
-                if (ese == mostrar)
-                {
-                    Resorte.Olvidar((forma, "t")); // si todavía se estaba formando
-                    forma.Visibility = Visibility.Collapsed;
-                }
                 // Sin animaciones, en el acto: fundiéndose los dos a la vez, el botón se leía encima del porcentaje.
                 if (Resorte.Quieto) ese.Visibility = Visibility.Collapsed;
-                else Opacidad(ese, 0, alTerminar: () => { if (ese.Opacity < 0.01) ese.Visibility = Visibility.Collapsed; }, rigidez: 900);
+                else Opacidad(ese, 0, alTerminar: () => { if (ese.Opacity < 0.01) ese.Visibility = Visibility.Collapsed; }, rigidez: 3600); // con 900 se leían encimados «no tocarlo» y «cancelar»
             }
         }
         abajo = que;
@@ -493,27 +488,31 @@ public partial class Ventana : Window
         Resorte.Animar((contenido, "y"), y, v => contenidoCorrida.Y = v, rigidez: 240, rebote: 0.12);
     }
 
-    // La barra se convierte en el botón: el azul sale de donde quedó, viaja al centro y crece hasta serlo. Cambia el tamaño de
+    // La barra se convierte en el botón: arranca siendo el azul de la barra, viaja al centro y crece. Cambia el tamaño de
     // verdad, porque con una escala se deformarían las esquinas.
+    // ponytail-keep: viaja el botón mismo. Con una copia azul que viajaba y el botón apareciendo en su lugar, por un
+    // momento se veían dos botones corridos.
     void DeLaBarra()
     {
-        Resorte.Olvidar((mostrar, "opacidad"));
-        mostrar.Opacity = 0;
-        mostrarCorrida.Y = 0;
+        // Con el tipo con que se guardaron: con (Button, string) la clave es otra y no olvida nada.
+        Resorte.Olvidar(((UIElement)mostrar, "opacidad"));
+        Resorte.Olvidar(((FrameworkElement)mostrar, "y"));
+        mostrar.Opacity = 1;
+        mostrar.Width = mostrar.Height = double.NaN;
         zona.UpdateLayout(); // recién se hizo visible: sin esto todavía mide cero
+        var a = mostrar.RenderSize;
         var de = progreso.TransformToAncestor(zona).TransformBounds(new Rect(1, 1, Math.Max(0, progreso.ActualWidth - 2) * progreso.Value / 100, 2));
-        var a = mostrar.TransformToAncestor(zona).TransformBounds(new Rect(mostrar.RenderSize));
+        var (dx, dy) = (de.X + de.Width / 2 - zona.ActualWidth / 2, de.Y + de.Height / 2 - zona.ActualHeight / 2);
         Resorte.Olvidar((progreso, "valor"));
-        progreso.Value = 0; // el azul ya no está en la barra: es el que viaja
-        forma.Visibility = Visibility.Visible;
-        Resorte.Animar((forma, "t"), 1, t =>
+        progreso.Value = 0; // el azul ya no está en la barra: es el botón
+        Resorte.Animar((mostrar, "barra"), 1, t =>
         {
-            forma.Width = Math.Max(0, de.Width + (a.Width - de.Width) * t);
-            forma.Height = Math.Max(0, de.Height + (a.Height - de.Height) * t);
-            formaCorrida.X = de.X + (a.X - de.X) * t;
-            formaCorrida.Y = de.Y + (a.Y - de.Y) * t;
-            mostrar.Opacity = Math.Clamp((t - 0.6) / 0.3, 0, 1);
-        }, desde: 0, rigidez: 220, rebote: 0.15, alLlegar: () => forma.Visibility = Visibility.Collapsed);
+            mostrar.Width = Math.Max(0, de.Width + (a.Width - de.Width) * t);
+            mostrar.Height = Math.Max(0, de.Height + (a.Height - de.Height) * t);
+            mostrarCorrida.X = dx * (1 - t);
+            mostrarCorrida.Y = dy * (1 - t);
+            mostrarTexto.Opacity = Math.Clamp((t - 0.5) / 0.3, 0, 1);
+        }, desde: 0, rigidez: 220, rebote: 0.15, alLlegar: () => mostrar.Width = mostrar.Height = double.NaN);
     }
 
     // Los dos renglones de la tarjeta, y lo que haya para contar abajo. Manda el de arriba. Cuando hay un resultado manda él:
@@ -826,7 +825,8 @@ public partial class Ventana : Window
         if (gs is not null && (updateOffered || version is null || version >= Ghostscript.MinSafe)) return true;
 
         updateOffered = true;
-        const string Pasos = "Windows te pedirá permiso: aprieta Sí, y avanza con Siguiente hasta el final.";
+        // Los botones van con su nombre: el asistente de Ghostscript sale en inglés también en un Windows en español.
+        const string Pasos = "Windows te pedirá permiso: aprieta Sí. El instalador está en inglés: aprieta Next, I Agree, Install y Finish.";
         var instalar = gs is null
             ? await Preguntar("Falta un paso", $"Instalar Ghostscript, que es el que achica los PDF. {Pasos}", "instalar Ghostscript", null)
             : await Preguntar("Tu Ghostscript es viejo", $"La versión {version} tiene fallas de seguridad conocidas. {Pasos}", "instalar la nueva", "ahora no");
@@ -954,7 +954,7 @@ public partial class Ventana : Window
         try
         {
             // ponytail-keep: sin /S. Artifex lo desactivó a propósito desde Ghostscript 10.01.0: con /S el asistente
-            // se abre igual (probado con 10.08 en Windows 11 ARM), así que el aviso previo dice que hay que darle Siguiente.
+            // se abre igual (probado con 10.08 en Windows 11 ARM), así que la tarjeta dice qué botones apretar.
             var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas" });
             if (process is null) return false;
             await process.WaitForExitAsync();

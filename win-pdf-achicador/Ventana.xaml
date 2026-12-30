@@ -33,6 +33,17 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- El de la lista baja su borde de arriba: el de Windows tocaba el resultado. -->
+        <Style x:Key="FocoLista">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Rectangle Margin="-4,1,-4,-4" RadiusX="6" RadiusY="6" StrokeThickness="2"
+                                   Stroke="{DynamicResource KeyboardFocusBorderColorBrush}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Botón sin aspecto de botón: la tarjeta, la cruz y la flecha se dibujan solas, y siguen siendo
              botones para el teclado y el lector de pantalla. -->
         <Style x:Key="Llano" TargetType="Button">
@@ -258,7 +269,7 @@
                         <!-- Lo que falta contar del resultado: los PDF que quedaron igual y por qué. Entran dos y medio, y el
                              cortado avisa que hay más abajo. IsTabStop, porque un ScrollViewer viene salteado por el tabulador. -->
                         <ScrollViewer x:Name="detalle" Height="0" Opacity="0" Focusable="False" IsTabStop="True" VerticalScrollBarVisibility="Auto"
-                                      FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}">
+                                      FocusVisualStyle="{StaticResource FocoLista}" AutomationProperties.Name="Los que quedaron igual">
                             <StackPanel x:Name="filas" Margin="0,4,0,0" TextElement.FontSize="12"/>
                         </ScrollViewer>
                         <Grid x:Name="zona" Height="48" Margin="0,12,0,0">
@@ -272,15 +283,8 @@
                                 </Grid>
                                 <ProgressBar x:Name="progreso" Margin="0,10,0,0" Maximum="100"/>
                             </StackPanel>
-                            <!-- El azul de la barra, que al terminar viaja y se convierte en «mostrar ahora». -->
-                            <Border x:Name="forma" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                    CornerRadius="4" IsHitTestVisible="False" UseLayoutRounding="False"
-                                    Background="{DynamicResource AccentButtonBackground}">
-                                <Border.RenderTransform>
-                                    <TranslateTransform x:Name="formaCorrida"/>
-                                </Border.RenderTransform>
-                            </Border>
-                            <Button x:Name="mostrar" Style="{DynamicResource AccentButtonStyle}" Content="mostrar ahora"
+                            <!-- Sale de la barra: al terminar, el azul viaja y crece hasta ser este botón. -->
+                            <Button x:Name="mostrar" Style="{DynamicResource AccentButtonStyle}" MinWidth="0" MinHeight="0"
                                     Visibility="Collapsed" Padding="16,5" RenderTransformOrigin="0.5,0.5"
                                     HorizontalAlignment="Center" VerticalAlignment="Center"
                                     AutomationProperties.Name="Mostrar el PDF achicado en su carpeta">
@@ -290,6 +294,7 @@
                                         <TranslateTransform x:Name="mostrarCorrida"/>
                                     </TransformGroup>
                                 </Button.RenderTransform>
+                                <TextBlock x:Name="mostrarTexto" Text="mostrar ahora"/>
                             </Button>
                             <StackPanel x:Name="pregunta" Visibility="Collapsed" Orientation="Horizontal"
                                         HorizontalAlignment="Center" VerticalAlignment="Center">
