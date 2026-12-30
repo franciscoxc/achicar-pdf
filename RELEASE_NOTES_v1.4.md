@@ -9,7 +9,9 @@ El resultado se lee de un vistazo, y la primera vez es más fácil.
 - El modo manual se prende tocándolo: ya no hace falta borrar antes el tamaño.
 - Si falta Ghostscript, la app te lo pide en la misma ventana y te dice qué botones apretar en el instalador.
 - El número se ve bien mientras lo escribes, y en modo claro los textos grises se leen mejor.
+- En modo oscuro, al abrir la app ya no se ve un destello blanco.
 - En Windows 10 con modo oscuro, la barra del título también es oscura.
+- Si el instalador de Ghostscript no termina de cerrarse, la app ya no se queda esperándolo.
 - Con el teclado, siempre se ve en qué control estás.
 
 Los PDF salen igual que en la 1.3.3: la forma de achicar no cambió.
