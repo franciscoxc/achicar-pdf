@@ -993,8 +993,17 @@ public partial class Ventana : Window
             // se abre igual (probado con 10.08 en Windows 11 ARM), así que la tarjeta dice qué botones apretar.
             var process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas" });
             if (process is null) return false;
-            await process.WaitForExitAsync();
-            var ok = process.ExitCode == 0;
+            // ponytail-keep: esperar solo a que termine no alcanza. En una de 30 instalaciones quedó vivo después del último
+            // OK, sin ninguna ventana, y la app seguía en «instalando Ghostscript…» para siempre. Si Ghostscript ya está y el
+            // instalador no muestra nada por cinco segundos, terminó.
+            var fin = process.WaitForExitAsync();
+            for (var quieto = 0; quieto < 5 && await Task.WhenAny(fin, Task.Delay(1000)) != fin;)
+            {
+                process.Refresh();
+                var listo = process.MainWindowHandle == 0 && Ghostscript.Find() is { } nuevo && Ghostscript.VersionOf(nuevo) >= Ghostscript.MinSafe;
+                quieto = listo ? quieto + 1 : 0;
+            }
+            var ok = !process.HasExited || process.ExitCode == 0;
             process.Dispose();
             return ok;
         }
